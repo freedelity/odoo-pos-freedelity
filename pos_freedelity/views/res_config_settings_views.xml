@@ -21,8 +21,18 @@
                                 <field name="pos_freedelity_terminal_port" options="{'enable_formatting': false}"/>
                             </div>
                             <div class="row">
+                                <label string="Book Vouchers As" for="pos_freedelity_voucher_mode" class="col-lg-5 o_light_label"/>
+                                <field name="pos_freedelity_voucher_mode" required="pos_freedelity_enabled"/>
+                            </div>
+                            <div class="row" invisible="pos_freedelity_voucher_mode != 'payment'">
+                                <label string="Voucher Payment Method" for="pos_freedelity_voucher_payment_method_id" class="col-lg-5 o_light_label"/>
+                                <field name="pos_freedelity_voucher_payment_method_id"
+                                       domain="[('journal_id.type', '=', 'bank'), ('id', 'in', pos_payment_method_ids)]"
+                                       required="pos_freedelity_enabled and pos_freedelity_voucher_mode == 'payment'"/>
+                            </div>
+                            <div class="row" invisible="pos_freedelity_voucher_mode == 'payment'">
                                 <label string="Voucher Product" for="pos_freedelity_voucher_product_id" class="col-lg-5 o_light_label"/>
-                                <field name="pos_freedelity_voucher_product_id" required="pos_freedelity_enabled"/>
+                                <field name="pos_freedelity_voucher_product_id" required="pos_freedelity_enabled and pos_freedelity_voucher_mode == 'discount'"/>
                             </div>
                             <div class="row mt-2">
                                 <div class="col-12">

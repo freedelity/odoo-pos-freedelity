@@ -7,7 +7,7 @@
                 Your customers identify themselves at the counter, the cashier sees their points and
                 vouchers, and every sale is credited to their loyalty account.
             </p>
-            <p class="text-muted">Odoo 19.0 &middot; Community and Enterprise &middot; Odoo.sh and on-premise</p>
+            <p class="text-muted">Odoo 20.0 &middot; Community and Enterprise &middot; Odoo.sh and on-premise</p>
         </div>
         <div class="col-lg-6 mt-4 mt-lg-0">
             <img class="img-fluid rounded shadow" src="identify_screenshot.png" alt="Customer identified on the terminal"/>
@@ -24,13 +24,13 @@
         </div>
         <div class="col-md-4 mb-4">
             <h4 style="color:#004070">Redeem vouchers</h4>
-            <p>Amount and percentage vouchers are listed with their validity and minimum purchase. Ticked vouchers
-               become discount lines split per VAT rate, so your taxable base stays correct.</p>
+            <p>Amount and percentage vouchers are listed with their validity and minimum purchase. Book them
+               as discount lines split per VAT rate, or as a payment method when a third party reimburses them to you.</p>
         </div>
         <div class="col-md-4 mb-4">
             <h4 style="color:#004070">Never lose a sale</h4>
             <p>Each paid order is sent to the terminal with its products and categories. If the terminal is
-               unreachable the sale is queued and retried automatically; the terminal itself syncs with Freedelity.</p>
+               unreachable the sale is kept, in the browser and in Odoo, and sent again automatically; the terminal itself syncs with Freedelity.</p>
         </div>
     </div>
 </section>
@@ -46,7 +46,8 @@
 <section class="container py-4">
     <h3 style="color:#004070; font-weight:700">Simple set-up, full traceability</h3>
     <p>Enable Freedelity in the Point of Sale settings and enter the IP address of the terminal. Each order shows the
-       Freedelity customer, their points and whether the sale reached the terminal; a filter lists the sales still waiting.</p>
+       Freedelity customer, their points and whether the sale reached the terminal; a menu lists the sales still waiting.
+       Empties and deposits can be excluded product by product, so they earn no points and do not count for vouchers.</p>
     <div class="row">
         <div class="col-lg-6 mb-4"><img class="img-fluid rounded shadow" src="settings_screenshot.png" alt="Settings"/></div>
         <div class="col-lg-6 mb-4"><img class="img-fluid rounded shadow" src="order_screenshot.png" alt="Freedelity tab on the order"/></div>
@@ -58,7 +59,7 @@
     <ul>
         <li>A Freedelity loyalty programme and a <b>CustomerScreen</b> terminal (application 1.2 or later, ECR protocol v3), on the same local network as the cash register.</li>
         <li>The terminal must allow the IP address of the cash register (Freedelity support sets this up).</li>
-        <li>A Chromium-based browser (Chrome, Edge) on the cash register. The first time, the browser asks to allow access to devices on the local network: accept it.</li>
+        <li>A Chromium-based browser (Chrome, Edge) on Windows, Linux, macOS or Android on the cash register. Safari, iPad and Firefox do not let a secure page reach a device on the local network. The first time, the browser asks to allow access to devices on the local network: accept it.</li>
         <li>Odoo.sh or on-premise. Odoo Online does not allow third-party modules.</li>
     </ul>
     <p>Not a Freedelity customer yet? Contact <a href="mailto:support@freedelity.be">support@freedelity.be</a>.</p>

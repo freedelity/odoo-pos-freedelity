@@ -2,15 +2,15 @@
 <templates id="template" xml:space="preserve">
     <t t-name="pos_freedelity.ControlButtons" t-inherit="point_of_sale.ControlButtons" t-inherit-mode="extension">
         <xpath expr="//SelectPartnerButton" position="after">
-            <button t-if="pos.freedelity and !props.showRemainingButtons"
+            <button t-if="this.pos.freedelity and !this.props.showRemainingButtons"
                     class="o_freedelity_button"
-                    t-att-class="buttonClass"
+                    t-att-class="this.buttonClass"
                     t-on-click="() => this.clickFreedelity()">
-                <i class="fa fa-heart me-1" t-att-class="{'text-danger': freedelityLabel}"/>
-                <t t-if="freedelityLabel"><t t-esc="freedelityLabel"/></t>
+                <i class="oi me-1" data-icon="favorite" t-att-class="{'text-danger': this.freedelityLabel}"/>
+                <t t-if="this.freedelityLabel"><t t-out="this.freedelityLabel"/></t>
                 <t t-else="">Freedelity</t>
-                <span t-if="pos.freedelity.pendingCount" class="badge text-bg-warning ms-1 o_freedelity_pending"
-                      title="Sales waiting for the terminal" t-esc="pos.freedelity.pendingCount"/>
+                <span t-if="this.pos.freedelity.pendingCount" class="badge text-bg-warning ms-1 o_freedelity_pending"
+                      title="Sales waiting for the terminal" t-out="this.pos.freedelity.pendingCount"/>
             </button>
         </xpath>
     </t>

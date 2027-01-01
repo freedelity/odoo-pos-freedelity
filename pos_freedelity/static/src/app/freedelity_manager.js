@@ -5,7 +5,8 @@ import * as compat from "./compat";
 
 const RETRY_INTERVAL = 30000;
 const BUSY_RETRIES = 10; // END_SESSION answered "busy" this many times (1 s apart) => force it
-const OUTBOX_MAX_AGE = 7 * 24 * 3600 * 1000;
+const RESUME_INTERVAL = 10 * 60 * 1000;
+const DAY = 24 * 3600 * 1000;
 const MIN_PROTOCOL = 3;
 
 const round = (value, digits = 2) => {
@@ -18,8 +19,9 @@ const round = (value, digits = 2) => {
  *
  * One terminal session per order, identified by the order uuid. The END_SESSION that registers the
  * sale is written to a persistent outbox (localStorage) before being sent, so a sale is never lost
- * when the terminal is unreachable: it is retried until the terminal acknowledges it. The terminal
- * itself queues the sale towards the Freedelity platform when its own Internet link is down.
+ * when the terminal is unreachable: it is retried until the terminal acknowledges it. The sale is also
+ * stored on the order, so another register (or this one after its browser data was cleared) takes over.
+ * The terminal itself queues the sale towards the Freedelity platform when its Internet link is down.
  */
 export class FreedelityManager {
     constructor(pos) {
@@ -39,11 +41,22 @@ export class FreedelityManager {
         // "online": browser back on the network; "pos-network-online": Odoo 19 reconnected to its server.
         window.addEventListener("online", () => this.flush());
         window.addEventListener("pos-network-online", () => this.flush());
-        this.checkTerminal().then(() => this.flush());
+        setInterval(() => this.resumePendingSales(), RESUME_INTERVAL);
+        this.checkTerminal()
+            .then(() => this.resumePendingSales())
+            .then(() => this._warnOldSales());
     }
 
     get voucherProduct() {
         return this.pos.config.freedelity_voucher_product_id;
+    }
+
+    get vouchersArePayments() {
+        return this.pos.config.freedelity_voucher_mode === "payment" && Boolean(this.voucherPaymentMethod);
+    }
+
+    get voucherPaymentMethod() {
+        return this.pos.config.freedelity_voucher_payment_method_id;
     }
 
     get pendingCount() {
@@ -281,8 +294,17 @@ export class FreedelityManager {
         return Boolean(line.freedelity_voucher_id) || line.product_id?.id === this.voucherProduct?.id;
     }
 
+    /** False for vouchers and for products excluded from Freedelity (empties, deposits). */
+    isGoodsLine(line) {
+        return !this.isVoucherLine(line) && !line.product_id?.freedelity_excluded;
+    }
+
     goodsLines(order) {
-        return compat.getLines(order).filter((line) => !this.isVoucherLine(line));
+        return compat.getLines(order).filter((line) => this.isGoodsLine(line));
+    }
+
+    voucherPayments(order) {
+        return compat.getPayments(order).filter((payment) => payment.freedelity_voucher_id);
     }
 
     goodsTotal(order) {
@@ -290,12 +312,7 @@ export class FreedelityManager {
     }
 
     appliedVoucherIds(order) {
-        return new Set(
-            compat
-                .getLines(order)
-                .filter((line) => line.freedelity_voucher_id)
-                .map((line) => line.freedelity_voucher_id)
-        );
+        return new Set(this.appliedVoucherAmounts(order).keys());
     }
 
     voucherAmount(voucher) {
@@ -324,52 +341,168 @@ export class FreedelityManager {
     }
 
     /**
-     * Replace the voucher lines of `order` by discount lines for `vouchers`. Each voucher becomes one
-     * line per tax group, proportional to the goods of that group, so the taxable base is reduced
-     * the same way as the point of sale's own global discount.
+     * What each of `vouchers` is worth on `order`: [{voucher, amount}], in the order they are used.
+     * A voucher never exceeds the goods it applies to. As a payment it cannot exceed the amount due
+     * either (empties brought back may lower it): no change is given on a voucher.
      */
-    async applyVouchers(order, vouchers) {
-        const product = this.voucherProduct;
-        for (const line of compat.getLines(order).filter((line) => this.isVoucherLine(line))) {
-            compat.removeLine(order, line);
-        }
+    planVouchers(order, vouchers) {
         const goodsTotal = this.goodsTotal(order);
-        if (!product || goodsTotal <= 0) {
-            return;
-        }
-        const groups = Object.entries(compat.linesGroupedByTax(order)).map(([taxIds, lines]) => {
-            const goods = lines.filter((line) => !this.isVoucherLine(line));
-            const taxes = taxIds
-                .split(",")
-                .filter((id) => id !== "")
-                .map((id) => this.pos.models["account.tax"].get(Number(id)))
-                .filter((tax) => tax && compat.canBeDiscounted(tax));
-            return { taxes, base: compat.baseAmount(order, goods) };
-        });
         let remaining = goodsTotal;
+        if (this.vouchersArePayments) {
+            remaining = Math.min(remaining, round(compat.getOrderTotal(order)));
+        }
+        const plan = [];
         for (const voucher of vouchers) {
             if (this.voucherBlocker(order, voucher) || remaining <= 0) {
                 continue;
             }
-            let amount = this.isPercentVoucher(voucher)
+            const value = this.isPercentVoucher(voucher)
                 ? (goodsTotal * Number(voucher.percentage)) / 100
                 : this.voucherAmount(voucher);
-            amount = Math.min(round(amount), remaining);
+            const amount = Math.min(round(value), remaining);
             remaining = round(remaining - amount);
-            const ratio = amount / goodsTotal;
-            for (const group of groups) {
-                const priceUnit = -ratio * group.base;
-                if (priceUnit < 0) {
-                    await compat.addDiscountLine(this.pos, order, {
-                        product,
-                        priceUnit,
-                        taxes: group.taxes,
-                        name: voucher.name || _t("Freedelity voucher"),
-                        voucherId: voucher.id,
-                    });
-                }
+            plan.push({ voucher, amount });
+        }
+        return plan;
+    }
+
+    /** Replace the vouchers of `order` by `vouchers`. Returns the total amount they are worth. */
+    async applyVouchers(order, vouchers) {
+        for (const line of compat.getLines(order).filter((line) => this.isVoucherLine(line))) {
+            compat.removeLine(order, line);
+        }
+        for (const payment of this.voucherPayments(order)) {
+            compat.removePayment(order, payment);
+        }
+        const plan = this.planVouchers(order, vouchers);
+        for (const { voucher, amount } of plan) {
+            if (this.vouchersArePayments) {
+                compat.addVoucherPayment(order, this.voucherPaymentMethod, amount, voucher.id);
+            } else {
+                await this._addDiscountLines(order, voucher, amount);
             }
         }
+        return round(plan.reduce((sum, { amount }) => sum + amount, 0));
+    }
+
+    /**
+     * Discount `amount` (tax included) with one line per tax group, in proportion to the goods of each
+     * group, so the taxable base of every rate is reduced. Groups with a negative total (goods brought
+     * back) take no part, and the last group gets the rounding difference.
+     */
+    async _addDiscountLines(order, voucher, amount) {
+        const product = this.voucherProduct;
+        if (!product) {
+            return;
+        }
+        const groups = Object.entries(compat.linesGroupedByTax(order))
+            .map(([taxIds, lines]) => {
+                const goods = lines.filter((line) => this.isGoodsLine(line));
+                const taxes = taxIds
+                    .split(",")
+                    .filter((id) => id !== "")
+                    .map((id) => this.pos.models["account.tax"].get(Number(id)))
+                    .filter((tax) => tax && compat.canBeDiscounted(tax));
+                return {
+                    taxes,
+                    base: compat.baseAmount(order, goods),
+                    total: round(goods.reduce((sum, line) => sum + compat.getLinePriceIncl(line), 0)),
+                };
+            })
+            .filter((group) => group.total > 0);
+        const total = groups.reduce((sum, group) => sum + group.total, 0);
+        let remaining = amount;
+        for (const [index, group] of groups.entries()) {
+            const share =
+                index === groups.length - 1 ? remaining : round((amount * group.total) / total);
+            remaining = round(remaining - share);
+            if (share > 0) {
+                await compat.addDiscountLine(this.pos, order, {
+                    product,
+                    priceUnit: (-share * group.base) / group.total,
+                    taxes: group.taxes,
+                    name: voucher.name || _t("Freedelity voucher"),
+                    voucherId: voucher.id,
+                });
+            }
+        }
+    }
+
+    /** Amount (tax included) each applied voucher takes off or pays: Map(voucher id => amount). */
+    appliedVoucherAmounts(order) {
+        const amounts = new Map();
+        const add = (id, amount) => amounts.set(id, round((amounts.get(id) || 0) + amount));
+        for (const line of compat.getLines(order).filter((line) => line.freedelity_voucher_id)) {
+            add(line.freedelity_voucher_id, -compat.getLinePriceIncl(line));
+        }
+        for (const payment of this.voucherPayments(order)) {
+            add(payment.freedelity_voucher_id, compat.getPaymentAmount(payment));
+        }
+        return amounts;
+    }
+
+    /** Vouchers applied to `order` as the terminal described them, or null when one is unknown. */
+    _appliedVouchers(order) {
+        const known = this.getSession(order).vouchers;
+        const vouchers = [...this.appliedVoucherAmounts(order).keys()].map((id) =>
+            known.find((voucher) => voucher.id === id)
+        );
+        return vouchers.every(Boolean) ? vouchers : null;
+    }
+
+    /** True when the order changed since its vouchers were applied, so their amounts are wrong. */
+    vouchersOutdated(order) {
+        const amounts = this.appliedVoucherAmounts(order);
+        const vouchers = this._appliedVouchers(order);
+        if (!amounts.size || !vouchers) {
+            return false;
+        }
+        const plan = new Map(
+            this.planVouchers(order, vouchers).map(({ voucher, amount }) => [voucher.id, amount])
+        );
+        return vouchers.some((voucher) => {
+            const difference = (plan.get(voucher.id) || 0) - amounts.get(voucher.id);
+            // Using less than the balance is fine when the voucher may be used in several times.
+            return voucher.partialauthorized && difference > 0 ? false : Math.abs(difference) >= 0.05;
+        });
+    }
+
+    /** Before the payment: bring the vouchers in line with the final content of the order. */
+    async refreshVouchers(order) {
+        if (!compat.isRefundOrder(order) && this.vouchersOutdated(order)) {
+            const amount = await this.applyVouchers(order, this._appliedVouchers(order));
+            this.pos.notification.add(
+                _t("The order changed: its vouchers are now worth %s.", compat.formatCurrency(this.pos, amount)),
+                { type: "warning" }
+            );
+        }
+    }
+
+    /** Why `order` cannot be validated because of its vouchers, or null. */
+    validationBlocker(order) {
+        if (compat.isRefundOrder(order)) {
+            return null;
+        }
+        if (
+            this.vouchersArePayments &&
+            compat
+                .getPayments(order)
+                .some(
+                    (payment) =>
+                        payment.payment_method_id.id === this.voucherPaymentMethod.id &&
+                        !payment.freedelity_voucher_id &&
+                        compat.getPaymentAmount(payment)
+                )
+        ) {
+            return _t(
+                "Remove the payment \"%s\" and use the Freedelity button to pay with a voucher of the customer.",
+                this.voucherPaymentMethod.name
+            );
+        }
+        if (this.vouchersOutdated(order)) {
+            return _t("The order changed after its vouchers were applied. Apply them again with the Freedelity button.");
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ sale
@@ -395,19 +528,18 @@ export class FreedelityManager {
                 return item;
             });
         const usage = [];
-        const voucherLines = compat.getLines(order).filter((line) => line.freedelity_voucher_id);
         const vouchers = this.getSession(order).vouchers;
-        for (const voucherId of this.appliedVoucherIds(order)) {
+        const total = this.goodsTotal(order);
+        let paid = total;
+        for (const [voucherId, used] of this.appliedVoucherAmounts(order)) {
             const voucher = vouchers.find((v) => v.id === voucherId);
-            const used = -voucherLines
-                .filter((line) => line.freedelity_voucher_id === voucherId)
-                .reduce((sum, line) => sum + compat.getLinePriceIncl(line), 0);
-            usage.push(voucher?.partialauthorized ? { id: voucherId, value: round(used) } : { id: voucherId });
+            paid = round(paid - used);
+            usage.push(voucher?.partialauthorized ? { id: voucherId, value: used } : { id: voucherId });
         }
         return {
             sale_id: compat.getSaleReference(order),
-            total: this.goodsTotal(order),
-            total_paid: round(compat.getOrderTotal(order)),
+            total,
+            total_paid: paid,
             vouchers_usage: usage,
             products_data: products,
         };
@@ -421,23 +553,18 @@ export class FreedelityManager {
         const session = this.sessions[order.uuid];
         session?.controller?.abort();
         delete this.sessions[order.uuid];
-        if (!order.freedelity_customer_id || compat.isRefundOrder(order) || compat.getOrderTotal(order) < 0) {
-            // Nothing to register (anonymous order or refund): just release the terminal session.
+        // The goods decide, not the amount due: empties brought back can make a real sale negative.
+        if (!order.freedelity_customer_id || compat.isRefundOrder(order) || this.goodsTotal(order) <= 0) {
+            // Nothing to register (anonymous order, refund or only empties): just release the session.
             if (session?.started) {
                 this.client.send({ action: "end_session", id: order.uuid, force: true }).catch(() => {});
             }
             return;
         }
+        const payload = this.buildSale(order);
         order.freedelity_sync_state = "pending";
-        this.outbox.push({
-            uuid: order.uuid,
-            payload: this.buildSale(order),
-            phase: "terminal",
-            busy: 0,
-            maybeDelivered: false,
-            created: Date.now(),
-        });
-        this._saveOutbox();
+        order.freedelity_payload = JSON.stringify(payload);
+        this._enqueue(order.uuid, payload, Date.now());
         this.flush();
     }
 
@@ -449,9 +576,45 @@ export class FreedelityManager {
     _loadOutbox() {
         try {
             const entries = JSON.parse(window.localStorage.getItem(this._outboxKey) || "[]");
-            return entries.filter((entry) => Date.now() - entry.created < OUTBOX_MAX_AGE);
+            // A sale is kept until the terminal answers. Only the report of a delivered sale whose
+            // order never reached the server is dropped, after a week.
+            return entries.filter((entry) => entry.phase === "terminal" || Date.now() - entry.created < 7 * DAY);
         } catch {
             return [];
+        }
+    }
+
+    _enqueue(uuid, payload, created) {
+        this.outbox.push({ uuid, payload, phase: "terminal", busy: 0, maybeDelivered: false, created });
+        this._saveOutbox();
+    }
+
+    /** Take over the sales another register (or a browser whose data was cleared) did not deliver. */
+    async resumePendingSales() {
+        try {
+            const sales = await this.pos.data.call("pos.order", "freedelity_get_pending_sales", [
+                this.pos.config.id,
+            ]);
+            for (const sale of sales) {
+                if (!this.outbox.some((entry) => entry.uuid === sale.uuid)) {
+                    this._enqueue(sale.uuid, JSON.parse(sale.payload), sale.created);
+                }
+            }
+        } catch {
+            // Odoo server unreachable: tried again later.
+        }
+        return this.flush();
+    }
+
+    _warnOldSales() {
+        const old = this.outbox.filter(
+            (entry) => entry.phase === "terminal" && Date.now() - entry.created > DAY
+        ).length;
+        if (old) {
+            this.pos.notification.add(
+                _t("%s sales have been waiting for the Freedelity terminal for more than a day.", old),
+                { type: "warning", sticky: true }
+            );
         }
     }
 
@@ -515,6 +678,16 @@ export class FreedelityManager {
         return true;
     }
 
+    /** The terminal still answers for a session closed by END_SESSION, but not for one it never had. */
+    async _saleAlreadyRegistered(uuid) {
+        try {
+            await this.client.send({ action: "get_customer_details", id: uuid, early: true });
+            return true;
+        } catch (error) {
+            return error instanceof EcrError && error.reason !== "session_not_found";
+        }
+    }
+
     async _sendSale(entry) {
         for (;;) {
             try {
@@ -541,8 +714,8 @@ export class FreedelityManager {
                         await sleep(1000);
                         continue;
                     case "session_not_found":
-                        if (entry.maybeDelivered) {
-                            // A previous attempt was processed but its reply was lost.
+                        // Already registered by a previous attempt whose reply was lost, or by another register?
+                        if (entry.maybeDelivered || (await this._saleAlreadyRegistered(entry.uuid))) {
                             return { state: "done", message: "" };
                         }
                         return { state: "error", message: this.errorMessage(error) };

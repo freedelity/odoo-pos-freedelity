@@ -20,6 +20,18 @@ class PosConfig(models.Model):
         'product.product', string='Voucher Product',
         default=lambda self: self.env.ref('pos_freedelity.product_freedelity_voucher', raise_if_not_found=False),
         help='Product used for the discount lines created when a Freedelity voucher is applied.')
+    freedelity_voucher_mode = fields.Selection([
+        ('discount', 'Discount lines'),
+        ('payment', 'Payment method'),
+    ], string='Book Vouchers As', default='discount', required=True,
+        help='Discount lines: the voucher lowers the sale and its VAT, one line per tax.\n'
+             'Payment method: the sale and its VAT stay complete and the voucher pays part of it, '
+             'for vouchers that a third party reimburses to the shop. Ask your accountant which one applies.')
+    freedelity_voucher_payment_method_id = fields.Many2one(
+        'pos.payment.method', string='Voucher Payment Method', ondelete='restrict',
+        domain="[('journal_id.type', '=', 'bank'), ('id', 'in', payment_method_ids)]",
+        help='Payment method used for the vouchers, e.g. "Freedelity voucher" with its own journal. '
+             'It must be one of the payment methods of this point of sale.')
     freedelity_auto_start = fields.Boolean(
         string='Start Identification Automatically',
         help='Open a session on the terminal as soon as a product is added to a new order, '
@@ -41,12 +53,22 @@ class PosConfig(models.Model):
         if product:
             self.search([('freedelity_voucher_product_id', '=', False)]).freedelity_voucher_product_id = product
 
+    @api.depends('freedelity_enabled', 'freedelity_voucher_product_id')
+    def _compute_local_data_integrity(self):
+        # A register only loads the products changed since its last start: have it load the voucher product too.
+        return super()._compute_local_data_integrity()
+
     def open_ui(self):
         for config in self:
             if not config.current_session_id and config.freedelity_enabled:
                 if not config.freedelity_terminal_host:
                     raise UserError(_('Set the IP address of the Freedelity terminal in the Point of Sale settings.'))
-                if not config.freedelity_voucher_product_id:
+                if config.freedelity_voucher_mode == 'payment':
+                    method = config.freedelity_voucher_payment_method_id
+                    if not method or method not in config.payment_method_ids or method.type != 'bank':
+                        raise UserError(_('Choose the payment method of the Freedelity vouchers in the Point of Sale settings. '
+                                          'It must be a bank payment method of this point of sale.'))
+                elif not config.freedelity_voucher_product_id:
                     raise UserError(_('Set the Freedelity voucher product in the Point of Sale settings.'))
         return super().open_ui()
 

@@ -6,15 +6,40 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 19.0-20261015\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-27 00:01+0000\n"
+"POT-Creation-Date: 2027-01-01 14:10+0000\n"
 "PO-Revision-Date: 2026-10-27 00:01+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
+"Language: nl\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: nl\n"
 "Plural-Forms: \n"
+
+#. module: pos_freedelity
+#: model:ir.module.module,description:base.module_pos_freedelity
+msgid ""
+"\n"
+"Connects the Odoo point of sale to a Freedelity CustomerScreen terminal on "
+"the local network (ECR protocol v3):\n"
+"customer identification, voucher redemption and sale registration.\n"
+"\n"
+"Data sent: when Freedelity is enabled in the Point of Sale settings "
+"(disabled by default), the cash register's\n"
+"browser sends each paid order to the terminal: order reference, totals, "
+"vouchers used, and the name, reference,\n"
+"category, quantity and price of each product. The terminal forwards it to "
+"the merchant's Freedelity loyalty\n"
+"account (Freedelity SA, Belgium). Nothing is sent by the Odoo server and "
+"nothing is sent while the option is off.\n"
+msgstr ""
+
+#. module: pos_freedelity
+#. odoo-javascript
+#: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
+msgid ""
+"%s sales have been waiting for the Freedelity terminal for more than a day."
+msgstr "%s verkopen wachten al meer dan een dag op de Freedelity-terminal."
 
 #. module: pos_freedelity
 #. odoo-javascript
@@ -33,7 +58,26 @@ msgstr "Toepassen"
 #: code:addons/pos_freedelity/static/src/app/freedelity_dialog.xml:0
 msgid ""
 "Ask the customer to identify on the terminal: loyalty card, eID or QR code."
-msgstr "Vraag de klant zich te identificeren op de terminal: klantenkaart, eID of QR-code."
+msgstr ""
+"Vraag de klant zich te identificeren op de terminal: klantenkaart, eID of QR-"
+"code."
+
+#. module: pos_freedelity
+#: model:ir.model.fields,field_description:pos_freedelity.field_pos_config__freedelity_voucher_mode
+#: model:ir.model.fields,field_description:pos_freedelity.field_res_config_settings__pos_freedelity_voucher_mode
+#: model_terms:ir.ui.view,arch_db:pos_freedelity.res_config_settings_view_form
+msgid "Book Vouchers As"
+msgstr "Bonnen boeken als"
+
+#. module: pos_freedelity
+#. odoo-python
+#: code:addons/pos_freedelity/models/pos_config.py:0
+msgid ""
+"Choose the payment method of the Freedelity vouchers in the Point of Sale "
+"settings. It must be a bank payment method of this point of sale."
+msgstr ""
+"Kies de betaalmethode van de Freedelity-bonnen in de instellingen van de "
+"kassa. Het moet een bankbetaalmethode van deze kassa zijn."
 
 #. module: pos_freedelity
 #. odoo-javascript
@@ -63,9 +107,32 @@ msgid "Customer ID"
 msgstr "Klant-ID"
 
 #. module: pos_freedelity
+#: model:ir.model.fields.selection,name:pos_freedelity.selection__pos_config__freedelity_voucher_mode__discount
+msgid "Discount lines"
+msgstr "Kortingsregels"
+
+#. module: pos_freedelity
+#: model:ir.model.fields,help:pos_freedelity.field_pos_config__freedelity_voucher_mode
+#: model:ir.model.fields,help:pos_freedelity.field_res_config_settings__pos_freedelity_voucher_mode
+msgid ""
+"Discount lines: the voucher lowers the sale and its VAT, one line per tax.\n"
+"Payment method: the sale and its VAT stay complete and the voucher pays part "
+"of it, for vouchers that a third party reimburses to the shop. Ask your "
+"accountant which one applies."
+msgstr ""
+"Kortingsregels: de bon verlaagt de verkoop en de btw, één regel per "
+"belasting.\n"
+"Betaalmethode: de verkoop en de btw blijven volledig en de bon betaalt er "
+"een deel van, voor bonnen die een derde aan de winkel terugbetaalt. Vraag uw "
+"boekhouder welke van toepassing is."
+
+#. module: pos_freedelity
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_config__display_name
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_order__display_name
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_order_line__display_name
+#: model:ir.model.fields,field_description:pos_freedelity.field_pos_payment__display_name
+#: model:ir.model.fields,field_description:pos_freedelity.field_product_product__display_name
+#: model:ir.model.fields,field_description:pos_freedelity.field_product_template__display_name
 #: model:ir.model.fields,field_description:pos_freedelity.field_res_config_settings__display_name
 msgid "Display Name"
 msgstr "Weergavenaam"
@@ -80,9 +147,11 @@ msgstr "Deze bestelling tonen"
 #. odoo-python
 #: code:addons/pos_freedelity/models/pos_config.py:0
 msgid ""
-"Enter only the IP address of the Freedelity terminal, without \"http://\" or"
-" port."
-msgstr "Geef alleen het IP-adres van de Freedelity-terminal in, zonder \"http://\" of poort."
+"Enter only the IP address of the Freedelity terminal, without \"http://\" or "
+"port."
+msgstr ""
+"Geef alleen het IP-adres van de Freedelity-terminal in, zonder \"http://\" "
+"of poort."
 
 #. module: pos_freedelity
 #: model:ir.model.fields.selection,name:pos_freedelity.selection__pos_order__freedelity_sync_state__error
@@ -90,15 +159,40 @@ msgid "Error"
 msgstr "Fout"
 
 #. module: pos_freedelity
+#: model_terms:ir.actions.act_window,help:pos_freedelity.action_freedelity_not_sent
+msgid "Every sale reached the Freedelity terminal"
+msgstr "Alle verkopen hebben de Freedelity-terminal bereikt"
+
+#. module: pos_freedelity
+#: model:ir.model.fields,field_description:pos_freedelity.field_product_product__freedelity_excluded
+#: model:ir.model.fields,field_description:pos_freedelity.field_product_template__freedelity_excluded
+msgid "Excluded from Freedelity"
+msgstr "Uitgesloten van Freedelity"
+
+#. module: pos_freedelity
+#: model:ir.model.fields,help:pos_freedelity.field_product_product__freedelity_excluded
+#: model:ir.model.fields,help:pos_freedelity.field_product_template__freedelity_excluded
+msgid ""
+"For empties, deposits and other products that are not a purchase: they earn "
+"no points, do not count for the minimum purchase or the percentage of a "
+"voucher, and are not sent to Freedelity."
+msgstr ""
+"Voor leeggoed, waarborgen en andere producten die geen aankoop zijn: ze "
+"leveren geen punten op, tellen niet mee voor het minimumaankoopbedrag of het "
+"percentage van een bon, en worden niet naar Freedelity gestuurd."
+
+#. module: pos_freedelity
 #. odoo-javascript
 #: code:addons/pos_freedelity/static/src/app/control_buttons.xml:0
 #: code:addons/pos_freedelity/static/src/app/freedelity_dialog.xml:0
+#: model_terms:ir.ui.view,arch_db:pos_freedelity.view_freedelity_sales_list
 #: model_terms:ir.ui.view,arch_db:pos_freedelity.view_pos_pos_form
 msgid "Freedelity"
 msgstr "Freedelity"
 
 #. module: pos_freedelity
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_order__freedelity_customer_name
+#: model_terms:ir.ui.view,arch_db:pos_freedelity.view_freedelity_sales_list
 msgid "Freedelity Customer"
 msgstr "Freedelity-klant"
 
@@ -126,6 +220,7 @@ msgstr "Freedelity-klantenbinding"
 
 #. module: pos_freedelity
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_order__freedelity_sync_message
+#: model_terms:ir.ui.view,arch_db:pos_freedelity.view_freedelity_sales_list
 msgid "Freedelity Message"
 msgstr "Freedelity-bericht"
 
@@ -133,6 +228,17 @@ msgstr "Freedelity-bericht"
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_order__freedelity_points
 msgid "Freedelity Points"
 msgstr "Freedelity-punten"
+
+#. module: pos_freedelity
+#: model:ir.model.fields,field_description:pos_freedelity.field_pos_order__freedelity_payload
+msgid "Freedelity Sale"
+msgstr "Freedelity-verkoop"
+
+#. module: pos_freedelity
+#: model:ir.actions.act_window,name:pos_freedelity.action_freedelity_not_sent
+#: model:ir.ui.menu,name:pos_freedelity.menu_freedelity_not_sent
+msgid "Freedelity Sales"
+msgstr "Freedelity-verkopen"
 
 #. module: pos_freedelity
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_order__freedelity_sync_state
@@ -146,6 +252,7 @@ msgstr "Freedelity-bon"
 
 #. module: pos_freedelity
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_order_line__freedelity_voucher_id
+#: model:ir.model.fields,field_description:pos_freedelity.field_pos_payment__freedelity_voucher_id
 msgid "Freedelity Voucher ID"
 msgstr "Freedelity-bon-ID"
 
@@ -159,6 +266,12 @@ msgstr "Freedelity-klant"
 #: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
 msgid "Freedelity voucher"
 msgstr "Freedelity-bon"
+
+#. module: pos_freedelity
+#. odoo-javascript
+#: code:addons/pos_freedelity/static/src/app/order_payment_validation.js:0
+msgid "Freedelity vouchers"
+msgstr "Freedelity-bonnen"
 
 #. module: pos_freedelity
 #: model_terms:ir.ui.view,arch_db:pos_freedelity.view_pos_order_filter
@@ -175,6 +288,9 @@ msgstr "Freedelity: de verkoop %s werd niet geregistreerd. %s"
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_config__id
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_order__id
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_order_line__id
+#: model:ir.model.fields,field_description:pos_freedelity.field_pos_payment__id
+#: model:ir.model.fields,field_description:pos_freedelity.field_product_product__id
+#: model:ir.model.fields,field_description:pos_freedelity.field_product_template__id
 #: model:ir.model.fields,field_description:pos_freedelity.field_res_config_settings__id
 msgid "ID"
 msgstr "ID"
@@ -184,7 +300,9 @@ msgstr "ID"
 msgid ""
 "Identify customers on the Freedelity terminal, apply their vouchers and "
 "register their sales."
-msgstr "Identificeer klanten op de Freedelity-terminal, pas hun bonnen toe en registreer hun aankopen."
+msgstr ""
+"Identificeer klanten op de Freedelity-terminal, pas hun bonnen toe en "
+"registreer hun aankopen."
 
 #. module: pos_freedelity
 #: model:ir.model.fields,help:pos_freedelity.field_pos_config__freedelity_enabled
@@ -192,9 +310,23 @@ msgstr "Identificeer klanten op de Freedelity-terminal, pas hun bonnen toe en re
 msgid ""
 "Identify customers, apply their vouchers and register sales on a Freedelity "
 "CustomerScreen terminal. When enabled, each paid order (reference, totals, "
-"vouchers used, and the name, reference, category, quantity and price of "
-"each product) is sent to the terminal, which forwards it to Freedelity."
-msgstr "Klanten identificeren, hun bonnen toepassen en verkopen registreren op een Freedelity CustomerScreen-terminal. Indien ingeschakeld wordt elke betaalde bestelling (referentie, totalen, gebruikte bonnen, en naam, referentie, categorie, hoeveelheid en prijs van elk product) naar de terminal verzonden, die ze doorstuurt naar Freedelity."
+"vouchers used, and the name, reference, category, quantity and price of each "
+"product) is sent to the terminal, which forwards it to Freedelity."
+msgstr ""
+"Klanten identificeren, hun bonnen toepassen en verkopen registreren op een "
+"Freedelity CustomerScreen-terminal. Indien ingeschakeld wordt elke betaalde "
+"bestelling (referentie, totalen, gebruikte bonnen, en naam, referentie, "
+"categorie, hoeveelheid en prijs van elk product) naar de terminal verzonden, "
+"die ze doorstuurt naar Freedelity."
+
+#. module: pos_freedelity
+#: model:ir.module.module,summary:base.module_pos_freedelity
+msgid ""
+"Identify loyalty customers, redeem their vouchers and register their sales "
+"with the Freedelity CustomerScreen terminal"
+msgstr ""
+"Identificeer klanten, gebruik hun bonnen en registreer hun verkopen met de "
+"Freedelity CustomerScreen-terminal"
 
 #. module: pos_freedelity
 #. odoo-javascript
@@ -208,7 +340,9 @@ msgstr "Bonnen laden…"
 msgid ""
 "Local IP address of the CustomerScreen terminal, e.g. 192.168.1.50. The "
 "terminal must allow the IP address of the device running the point of sale."
-msgstr "Lokaal IP-adres van de CustomerScreen-terminal, bv. 192.168.1.50. De terminal moet het IP-adres toelaten van het toestel waarop de kassa draait."
+msgstr ""
+"Lokaal IP-adres van de CustomerScreen-terminal, bv. 192.168.1.50. De "
+"terminal moet het IP-adres toelaten van het toestel waarop de kassa draait."
 
 #. module: pos_freedelity
 #: model_terms:ir.ui.view,arch_db:pos_freedelity.view_pos_pos_form
@@ -243,9 +377,11 @@ msgstr "Geen klant gevonden."
 #: model:ir.model.fields,help:pos_freedelity.field_pos_config__freedelity_auto_start
 #: model:ir.model.fields,help:pos_freedelity.field_res_config_settings__pos_freedelity_auto_start
 msgid ""
-"Open a session on the terminal as soon as a product is added to a new order,"
-" so the customer can identify while the order is being rung up."
-msgstr "Opent een sessie op de terminal zodra een product aan een nieuwe bestelling wordt toegevoegd, zodat de klant zich kan identificeren tijdens het aanslaan."
+"Open a session on the terminal as soon as a product is added to a new order, "
+"so the customer can identify while the order is being rung up."
+msgstr ""
+"Opent een sessie op de terminal zodra een product aan een nieuwe bestelling "
+"wordt toegevoegd, zodat de klant zich kan identificeren tijdens het aanslaan."
 
 #. module: pos_freedelity
 #. odoo-javascript
@@ -254,19 +390,44 @@ msgid "Other"
 msgstr "Andere"
 
 #. module: pos_freedelity
+#: model:ir.module.module,shortdesc:base.module_pos_freedelity
+msgid "POS Freedelity Loyalty"
+msgstr "Freedelity-klantenbinding voor de kassa"
+
+#. module: pos_freedelity
+#: model:ir.model.fields.selection,name:pos_freedelity.selection__pos_config__freedelity_voucher_mode__payment
+msgid "Payment method"
+msgstr "Betaalmethode"
+
+#. module: pos_freedelity
+#: model:ir.model.fields,help:pos_freedelity.field_pos_config__freedelity_voucher_payment_method_id
+#: model:ir.model.fields,help:pos_freedelity.field_res_config_settings__pos_freedelity_voucher_payment_method_id
+msgid ""
+"Payment method used for the vouchers, e.g. \"Freedelity voucher\" with its "
+"own journal. It must be one of the payment methods of this point of sale."
+msgstr ""
+"Betaalmethode voor de bonnen, bv. \"Freedelity-bon\" met een eigen dagboek. "
+"Het moet een van de betaalmethoden van deze kassa zijn."
+
+#. module: pos_freedelity
 #: model:ir.model,name:pos_freedelity.model_pos_config
 msgid "Point of Sale Configuration"
 msgstr "Kassaconfiguratie"
 
 #. module: pos_freedelity
-#: model:ir.model,name:pos_freedelity.model_pos_order_line
-msgid "Point of Sale Order Lines"
-msgstr "Kassaorderregels"
+#: model:ir.model,name:pos_freedelity.model_pos_order
+msgid "Point of Sale Order"
+msgstr "Kassaorder"
 
 #. module: pos_freedelity
-#: model:ir.model,name:pos_freedelity.model_pos_order
-msgid "Point of Sale Orders"
-msgstr "Kassaorders"
+#: model:ir.model,name:pos_freedelity.model_pos_order_line
+msgid "Point of Sale Order Line"
+msgstr "Kassaorderregel"
+
+#. module: pos_freedelity
+#: model:ir.model,name:pos_freedelity.model_pos_payment
+msgid "Point of Sale Payment"
+msgstr "Kassabetaling"
 
 #. module: pos_freedelity
 #: model:ir.model.fields,help:pos_freedelity.field_pos_order__freedelity_points
@@ -285,12 +446,34 @@ msgid "Postcode"
 msgstr "Postcode"
 
 #. module: pos_freedelity
+#: model:ir.model,name:pos_freedelity.model_product_template
+msgid "Product"
+msgstr "Product"
+
+#. module: pos_freedelity
+#: model:ir.model,name:pos_freedelity.model_product_product
+msgid "Product Variant"
+msgstr "Productvariant"
+
+#. module: pos_freedelity
 #: model:ir.model.fields,help:pos_freedelity.field_pos_config__freedelity_voucher_product_id
 #: model:ir.model.fields,help:pos_freedelity.field_res_config_settings__pos_freedelity_voucher_product_id
 msgid ""
 "Product used for the discount lines created when a Freedelity voucher is "
 "applied."
-msgstr "Product voor de kortingsregels die worden aangemaakt wanneer een Freedelity-bon wordt toegepast."
+msgstr ""
+"Product voor de kortingsregels die worden aangemaakt wanneer een Freedelity-"
+"bon wordt toegepast."
+
+#. module: pos_freedelity
+#. odoo-javascript
+#: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
+msgid ""
+"Remove the payment \"%s\" and use the Freedelity button to pay with a "
+"voucher of the customer."
+msgstr ""
+"Verwijder de betaling \"%s\" en gebruik de Freedelity-knop om met een bon "
+"van de klant te betalen."
 
 #. module: pos_freedelity
 #. odoo-javascript
@@ -303,6 +486,15 @@ msgstr "Opnieuw proberen"
 #: code:addons/pos_freedelity/static/src/app/control_buttons.xml:0
 msgid "Sales waiting for the terminal"
 msgstr "Verkopen die op de terminal wachten"
+
+#. module: pos_freedelity
+#: model_terms:ir.actions.act_window,help:pos_freedelity.action_freedelity_not_sent
+msgid ""
+"Sales waiting for the terminal are sent again as soon as a register of their "
+"point of sale is open."
+msgstr ""
+"Verkopen die op de terminal wachten, worden opnieuw verzonden zodra een "
+"kassa van hun verkooppunt open is."
 
 #. module: pos_freedelity
 #. odoo-javascript
@@ -338,7 +530,8 @@ msgstr "Stel het product voor Freedelity-bonnen in bij de kassa-instellingen."
 #: code:addons/pos_freedelity/models/pos_config.py:0
 msgid ""
 "Set the IP address of the Freedelity terminal in the Point of Sale settings."
-msgstr "Stel het IP-adres van de Freedelity-terminal in bij de kassa-instellingen."
+msgstr ""
+"Stel het IP-adres van de Freedelity-terminal in bij de kassa-instellingen."
 
 #. module: pos_freedelity
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_config__freedelity_auto_start
@@ -358,10 +551,20 @@ msgid "Stop identification"
 msgstr "Identificatie stoppen"
 
 #. module: pos_freedelity
+#: model:ir.model.fields,help:pos_freedelity.field_pos_order__freedelity_payload
+msgid ""
+"Technical: JSON of the sale the terminal has not acknowledged yet, so that "
+"any register of this point of sale can send it."
+msgstr ""
+"Technisch: JSON van de verkoop die de terminal nog niet heeft bevestigd, "
+"zodat elke kassa van dit verkooppunt ze kan verzenden."
+
+#. module: pos_freedelity
 #: model:ir.model.fields,help:pos_freedelity.field_pos_order__freedelity_data
 msgid ""
 "Technical: JSON with the vouchers offered by the terminal for this order."
-msgstr "Technisch: JSON met de bonnen die de terminal voor deze bestelling aanbood."
+msgstr ""
+"Technisch: JSON met de bonnen die de terminal voor deze bestelling aanbood."
 
 #. module: pos_freedelity
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_config__freedelity_terminal_host
@@ -389,7 +592,9 @@ msgstr "Terminal bezet"
 msgid ""
 "The Freedelity terminal (%s) cannot be reached. Check that it is switched "
 "on, on the same network, and that it allows this device."
-msgstr "De Freedelity-terminal (%s) is niet bereikbaar. Controleer of hij aanstaat, op hetzelfde netwerk zit en dit toestel toelaat."
+msgstr ""
+"De Freedelity-terminal (%s) is niet bereikbaar. Controleer of hij aanstaat, "
+"op hetzelfde netwerk zit en dit toestel toelaat."
 
 #. module: pos_freedelity
 #. odoo-python
@@ -403,13 +608,31 @@ msgstr "De poort van de Freedelity-terminal moet tussen 1 en 65535 liggen."
 msgid ""
 "The Freedelity terminal runs an outdated application (%s). Update it to use "
 "it with Odoo."
-msgstr "De Freedelity-terminal draait een verouderde applicatie (%s). Werk ze bij om ze met Odoo te gebruiken."
+msgstr ""
+"De Freedelity-terminal draait een verouderde applicatie (%s). Werk ze bij om "
+"ze met Odoo te gebruiken."
 
 #. module: pos_freedelity
 #. odoo-javascript
 #: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
 msgid "The identification was cancelled on the terminal."
 msgstr "De identificatie werd geannuleerd op de terminal."
+
+#. module: pos_freedelity
+#. odoo-javascript
+#: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
+msgid ""
+"The order changed after its vouchers were applied. Apply them again with the "
+"Freedelity button."
+msgstr ""
+"De bestelling is gewijzigd nadat de bonnen werden toegepast. Pas ze opnieuw "
+"toe met de Freedelity-knop."
+
+#. module: pos_freedelity
+#. odoo-javascript
+#: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
+msgid "The order changed: its vouchers are now worth %s."
+msgstr "De bestelling is gewijzigd: de bonnen zijn nu %s waard."
 
 #. module: pos_freedelity
 #. odoo-javascript
@@ -449,6 +672,18 @@ msgstr "De terminal weigerde het verzoek (ontbrekende parameter)."
 
 #. module: pos_freedelity
 #. odoo-javascript
+#: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
+msgid ""
+"This browser blocks access to the Freedelity terminal. Allow \"Local network "
+"access\" for this site in the browser settings, then reload the point of "
+"sale."
+msgstr ""
+"Deze browser blokkeert de toegang tot de Freedelity-terminal. Sta \"Toegang "
+"tot lokaal netwerk\" toe voor deze site in de browserinstellingen en herlaad "
+"daarna de kassa."
+
+#. module: pos_freedelity
+#. odoo-javascript
 #: code:addons/pos_freedelity/static/src/app/freedelity_dialog.xml:0
 msgid "This customer has no voucher."
 msgstr "Deze klant heeft geen bonnen."
@@ -458,6 +693,13 @@ msgstr "Deze klant heeft geen bonnen."
 #: code:addons/pos_freedelity/static/src/app/freedelity_dialog.xml:0
 msgid "Valid until"
 msgstr "Geldig tot"
+
+#. module: pos_freedelity
+#: model:ir.model.fields,field_description:pos_freedelity.field_pos_config__freedelity_voucher_payment_method_id
+#: model:ir.model.fields,field_description:pos_freedelity.field_res_config_settings__pos_freedelity_voucher_payment_method_id
+#: model_terms:ir.ui.view,arch_db:pos_freedelity.res_config_settings_view_form
+msgid "Voucher Payment Method"
+msgstr "Betaalmethode voor bonnen"
 
 #. module: pos_freedelity
 #: model:ir.model.fields,field_description:pos_freedelity.field_pos_config__freedelity_voucher_product_id
@@ -471,6 +713,12 @@ msgstr "Product voor bonnen"
 #: code:addons/pos_freedelity/static/src/app/freedelity_dialog.xml:0
 msgid "Vouchers"
 msgstr "Bonnen"
+
+#. module: pos_freedelity
+#. odoo-javascript
+#: code:addons/pos_freedelity/static/src/app/freedelity_dialog.js:0
+msgid "Vouchers: %s will be deducted from the amount to pay."
+msgstr "Bonnen: %s wordt afgetrokken van het te betalen bedrag."
 
 #. module: pos_freedelity
 #: model:ir.model.fields.selection,name:pos_freedelity.selection__pos_order__freedelity_sync_state__pending
@@ -488,9 +736,3 @@ msgstr "Wachten op de klant"
 #: code:addons/pos_freedelity/static/src/app/freedelity_dialog.xml:0
 msgid "points"
 msgstr "punten"
-
-#. module: pos_freedelity
-#. odoo-javascript
-#: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
-msgid "This browser blocks access to the Freedelity terminal. Allow \"Local network access\" for this site in the browser settings, then reload the point of sale."
-msgstr "Deze browser blokkeert de toegang tot de Freedelity-terminal. Sta \"Toegang tot lokaal netwerk\" toe voor deze site in de browserinstellingen en herlaad daarna de kassa."

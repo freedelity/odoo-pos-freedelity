@@ -1,4 +1,4 @@
-import { Component, onMounted, onWillUnmount, useState } from "@odoo/owl";
+import { Component, onMounted, onWillUnmount, proxy, t, useProps } from "@odoo/owl";
 import { _t } from "@web/core/l10n/translation";
 import { Dialog } from "@web/core/dialog/dialog";
 import { ask, formatCurrency, usePos } from "./compat";
@@ -7,12 +7,12 @@ import { EcrError, isAbortError } from "./ecr_client";
 export class FreedelityDialog extends Component {
     static template = "pos_freedelity.FreedelityDialog";
     static components = { Dialog };
-    static props = { order: Object, close: Function };
+    props = useProps({ order: t.object(), close: t.function() });
 
     setup() {
         this.pos = usePos();
         this.manager = this.pos.freedelity;
-        this.state = useState({
+        this.state = proxy({
             searchOpen: false,
             pattern: "",
             zipcode: "",
@@ -154,7 +154,14 @@ export class FreedelityDialog extends Component {
         this.state.applying = true;
         try {
             const vouchers = this.session.vouchers.filter((voucher) => this.isSelected(voucher));
-            await this.manager.applyVouchers(this.props.order, vouchers);
+            const amount = await this.manager.applyVouchers(this.props.order, vouchers);
+            if (amount > 0 && this.manager.vouchersArePayments) {
+                // The total of the order does not change: say where the voucher went.
+                this.pos.notification.add(
+                    _t("Vouchers: %s will be deducted from the amount to pay.", this.format(amount)),
+                    { type: "success" }
+                );
+            }
         } finally {
             this.state.applying = false;
         }

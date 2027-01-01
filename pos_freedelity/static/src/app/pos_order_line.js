@@ -9,4 +9,10 @@ patch(PosOrderline.prototype, {
         }
         return super.setFullProductName(...arguments);
     },
+    get orderDisplayProductName() {
+        const displayed = super.orderDisplayProductName;
+        return this.freedelity_voucher_id && this.full_product_name
+            ? { ...displayed, name: this.full_product_name }
+            : displayed;
+    },
 });
