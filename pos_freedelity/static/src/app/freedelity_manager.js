@@ -8,6 +8,8 @@ const BUSY_RETRIES = 10; // END_SESSION answered "busy" this many times (1 s apa
 const RESUME_INTERVAL = 10 * 60 * 1000;
 const DAY = 24 * 3600 * 1000;
 const MIN_PROTOCOL = 3;
+const BUYER_TIMEOUT = 20000; // the terminal looks the buyer up on the Freedelity platform
+const BUYER_SETTLE = 5000;
 
 const round = (value, digits = 2) => {
     const factor = 10 ** digits;
@@ -29,6 +31,7 @@ export class FreedelityManager {
         this.client = markRaw(
             new EcrClient(pos.config.freedelity_terminal_host, pos.config.freedelity_terminal_port)
         );
+        this.origins = {}; // refunded orders this page does not have, by id
         this.sessions = {};
         this.outbox = this._loadOutbox();
         this.terminalStatus = "unknown"; // unknown | online | offline | unsupported
@@ -506,31 +509,97 @@ export class FreedelityManager {
     }
 
     // ------------------------------------------------------------------ sale
-    buildSale(order) {
-        const products = this.goodsLines(order)
-            .filter((line) => compat.getLineQty(line))
-            .map((line) => {
-                const product = line.product_id;
-                const qty = compat.getLineQty(line);
-                const category = (product.pos_categ_ids || [])[0];
-                const item = {
-                    name: compat.getLineName(line),
-                    ref: product.default_code || product.barcode || String(product.id),
-                    cat: category?.name || _t("Other"),
-                    catref: String(category?.id || 0),
-                    quantity: qty,
-                    price: round(compat.getLinePriceIncl(line) / qty, 4),
-                    promotion: compat.getLineDiscount(line) > 0,
-                };
-                if (product.barcode) {
-                    item.ean = product.barcode;
-                }
-                return item;
-            });
+    /** The order the goods of `line` were bought with; undefined when it is unknown here. */
+    originOf(line) {
+        const refunded = line.refunded_orderline_id;
+        return refunded?.order_id || this.origins[refunded?.raw.order_id];
+    }
+
+    /** Paid orders are not always reloaded with the page: read the ones `order` refunds. */
+    async loadOrigins(order) {
+        const ids = compat
+            .getLines(order)
+            .filter((line) => line.refunded_orderline_id && !this.originOf(line))
+            .map((line) => line.refunded_orderline_id.raw.order_id)
+            .filter((id) => typeof id === "number");
+        if (!ids.length) {
+            return;
+        }
+        try {
+            const fields = ["freedelity_customer_id", "freedelity_customer_name", "freedelity_sync_state"];
+            for (const origin of await this.pos.data.orm.read("pos.order", [...new Set(ids)], fields)) {
+                this.origins[origin.id] = origin;
+            }
+        } catch (error) {
+            // Never keep a refund from being paid: onOrderValidated tells the cashier.
+            console.warn("Freedelity: the refunded orders could not be read", error);
+        }
+    }
+
+    /** The Freedelity customer who got points for the goods `line` brings back, or 0. */
+    buyerOf(line) {
+        const origin = this.originOf(line);
+        return ["pending", "done"].includes(origin?.freedelity_sync_state) ? origin.freedelity_customer_id : 0;
+    }
+
+    /**
+     * Whose sale `order` is and the goods that count for it. Goods brought back count (negatively) for
+     * the customer who got points for them, never for somebody else. A refund nobody identified for
+     * goes to that buyer.
+     */
+    saleParties(order) {
+        const lines = this.goodsLines(order).filter((line) => compat.getLineQty(line));
+        const buyers = lines.map((line) => this.buyerOf(line)).filter(Boolean);
+        const customer = order.freedelity_customer_id || buyers[0] || 0;
+        return {
+            customer,
+            lines: lines.filter((line) => !line.refunded_orderline_id || this.buyerOf(line) === customer),
+            otherBuyers: buyers.some((buyer) => buyer !== customer),
+            unknownOrigin: lines.some((line) => line.refunded_orderline_id && !this.originOf(line)),
+        };
+    }
+
+    /** What the vouchers used on the goods brought back were worth: it is not paid back to the customer. */
+    _returnedVouchers(order, customer) {
+        const lines = compat
+            .getLines(order)
+            .filter((line) => this.isVoucherLine(line) && this.buyerOf(line) === customer)
+            .reduce((sum, line) => sum + compat.getLinePriceIncl(line), 0);
+        const payments = compat
+            .getPayments(order)
+            .filter(
+                (payment) =>
+                    compat.isRefundOrder(order) &&
+                    !payment.freedelity_voucher_id &&
+                    payment.payment_method_id.id === this.voucherPaymentMethod?.id
+            )
+            .reduce((sum, payment) => sum - compat.getPaymentAmount(payment), 0);
+        return round(lines + payments);
+    }
+
+    buildSale(order, { customer, lines } = this.saleParties(order)) {
+        const products = lines.map((line) => {
+            const product = line.product_id;
+            const qty = compat.getLineQty(line);
+            const category = (product.pos_categ_ids || [])[0];
+            const item = {
+                name: compat.getLineName(line),
+                ref: product.default_code || product.barcode || String(product.id),
+                cat: category?.name || _t("Other"),
+                catref: String(category?.id || 0),
+                quantity: qty,
+                price: round(compat.getLinePriceIncl(line) / qty, 4),
+                promotion: compat.getLineDiscount(line) > 0,
+            };
+            if (product.barcode) {
+                item.ean = product.barcode;
+            }
+            return item;
+        });
         const usage = [];
         const vouchers = this.getSession(order).vouchers;
-        const total = this.goodsTotal(order);
-        let paid = total;
+        const total = round(lines.reduce((sum, line) => sum + compat.getLinePriceIncl(line), 0));
+        let paid = round(total + this._returnedVouchers(order, customer));
         for (const [voucherId, used] of this.appliedVoucherAmounts(order)) {
             const voucher = vouchers.find((v) => v.id === voucherId);
             paid = round(paid - used);
@@ -553,15 +622,38 @@ export class FreedelityManager {
         const session = this.sessions[order.uuid];
         session?.controller?.abort();
         delete this.sessions[order.uuid];
+        const parties = this.saleParties(order);
+        if (parties.otherBuyers) {
+            this.pos.notification.add(
+                _t("Some returned products were bought by another Freedelity customer: their points are not taken back."),
+                { type: "warning", sticky: true }
+            );
+        }
+        if (parties.unknownOrigin) {
+            this.pos.notification.add(
+                _t("The original purchase of some returned products could not be read: their points are not taken back."),
+                { type: "warning", sticky: true }
+            );
+        }
         // The goods decide, not the amount due: empties brought back can make a real sale negative.
-        if (!order.freedelity_customer_id || compat.isRefundOrder(order) || this.goodsTotal(order) <= 0) {
-            // Nothing to register (anonymous order, refund or only empties): just release the session.
-            if (session?.started) {
-                this.client.send({ action: "end_session", id: order.uuid, force: true }).catch(() => {});
-            }
+        const registered =
+            parties.customer &&
+            parties.lines.some((line) => line.refunded_orderline_id || compat.getLinePriceIncl(line));
+        const identified = registered && order.freedelity_customer_id;
+        if (!identified && session?.started) {
+            // Anonymous order, only empties, or a refund (it gets its own session): release this one.
+            this.client.send({ action: "end_session", id: order.uuid, force: true }).catch(() => {});
+        }
+        if (!registered) {
             return;
         }
-        const payload = this.buildSale(order);
+        const payload = this.buildSale(order, parties);
+        if (!identified) {
+            const origin = this.originOf(parties.lines.find((line) => this.buyerOf(line)));
+            payload.customer = parties.customer;
+            order.freedelity_customer_id = parties.customer;
+            order.freedelity_customer_name = origin.freedelity_customer_name;
+        }
         order.freedelity_sync_state = "pending";
         order.freedelity_payload = JSON.stringify(payload);
         this._enqueue(order.uuid, payload, Date.now());
@@ -648,6 +740,9 @@ export class FreedelityManager {
             if (!result) {
                 return false;
             }
+            if (result.later) {
+                return true; // stays in the queue, without holding up the next ones
+            }
             Object.assign(entry, result, { phase: "report" });
             this._saveOutbox();
             const order = this.pos.models["pos.order"].find((o) => o.uuid === entry.uuid);
@@ -688,13 +783,82 @@ export class FreedelityManager {
         }
     }
 
+    /**
+     * True while the terminal serves a customer. Terminals older than protocol v4 cannot tell.
+     * Session `own` does not count: an interrupted attempt may have left it open.
+     */
+    async _terminalInUse(own) {
+        try {
+            const reply = await this.client.send({ action: "get_active_session" });
+            return reply.id !== own;
+        } catch (error) {
+            if (error instanceof EcrError && ["session_not_found", "unsupported"].includes(error.reason)) {
+                return false;
+            }
+            throw error;
+        }
+    }
+
+    /**
+     * Open session `id` for a buyer who is not at the terminal (refund). Returns null when it is ready
+     * for END_SESSION, otherwise what _sendSale must return. Ending the session before the terminal
+     * has stored the buyer would register the return without customer.
+     */
+    async _openForBuyer(id, customer) {
+        if (await this._terminalInUse(id)) {
+            return { later: true };
+        }
+        await this.client.send({ action: "start_session", id, force_active: false });
+        try {
+            await this.client.poll(
+                { action: "select_customer", id, customer },
+                { signal: AbortSignal.timeout(BUYER_TIMEOUT) }
+            );
+        } catch (error) {
+            if (error instanceof EcrTransportError) {
+                throw error;
+            }
+            await this.client.send({ action: "end_session", id, force: true }).catch(() => {});
+            // Anything but an unknown customer is temporary, e.g. the terminal has no Internet link.
+            return /unknown customer/i.test(error.message)
+                ? { state: "error", message: _t("The customer is no longer known to Freedelity.") }
+                : { later: true };
+        }
+        // "success" comes slightly before the terminal stores the buyer: let it complete the session.
+        // It may never say so when it has questions for the customer, hence the limit.
+        await this.client
+            .poll({ action: "get_customer_details", id }, { signal: AbortSignal.timeout(BUYER_SETTLE) })
+            .catch((error) => {
+                if (error instanceof EcrTransportError) {
+                    throw error;
+                }
+            });
+        return null;
+    }
+
     async _sendSale(entry) {
+        const { customer, ...sale } = entry.payload;
+        // A refund has its own session: the one of its order may have been used by somebody else.
+        const id = customer ? `${entry.uuid}-return` : entry.uuid;
+        if (customer && !entry.maybeDelivered) {
+            try {
+                const result = await this._openForBuyer(id, customer);
+                if (result) {
+                    return result;
+                }
+            } catch (error) {
+                if (error instanceof EcrTransportError) {
+                    this.terminalStatus = "offline";
+                }
+                return null;
+            }
+        }
         for (;;) {
             try {
                 await this.client.send({
-                    ...entry.payload,
+                    ...sale,
                     action: "end_session",
-                    id: entry.uuid,
+                    id,
                     force: entry.busy >= BUSY_RETRIES,
                 });
                 this.terminalStatus = "online";
@@ -715,7 +879,7 @@ export class FreedelityManager {
                         continue;
                     case "session_not_found":
                         // Already registered by a previous attempt whose reply was lost, or by another register?
-                        if (entry.maybeDelivered || (await this._saleAlreadyRegistered(entry.uuid))) {
+                        if (entry.maybeDelivered || (await this._saleAlreadyRegistered(id))) {
                             return { state: "done", message: "" };
                         }
                         return { state: "error", message: this.errorMessage(error) };

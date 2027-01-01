@@ -10,6 +10,7 @@ patch(OrderPaymentValidation.prototype, {
             this.pos.dialog.add(AlertDialog, { title: _t("Freedelity vouchers"), body: blocker });
             return false;
         }
+        await this.pos.freedelity?.loadOrigins(this.order);
         return super.isOrderValid(...arguments);
     },
     async finalizeValidation() {
