@@ -67,3 +67,20 @@ class TestFreedelityBackend(TestPoSCommon):
         self.assertTrue(PosOrder.freedelity_set_sync_state('abc-123', 'done'))
         self.assertEqual(order.freedelity_sync_state, 'done')
         self.assertFalse(order.freedelity_sync_message)
+
+    def test_voucher_payment_method_is_required(self):
+        self.config.write({
+            'freedelity_enabled': True,
+            'freedelity_terminal_host': '192.168.1.50',
+            'freedelity_voucher_mode': 'payment',
+        })
+        with self.assertRaises(UserError):
+            self.config.open_ui()
+        self.config.freedelity_voucher_payment_method_id = self.config.payment_method_ids.filtered(
+            lambda method: method.type == 'bank')[:1]
+        self.config.open_ui()
+
+    def test_registers_load_new_voucher_product(self):
+        self.config.last_data_change = '2020-01-01 00:00:00'
+        self.config.freedelity_voucher_product_id = self.env['product.product'].create({'name': 'Other voucher'})
+        self.assertGreater(self.config.last_data_change.year, 2020)

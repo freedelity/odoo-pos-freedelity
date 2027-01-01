@@ -51,4 +51,41 @@
             </xpath>
         </field>
     </record>
+
+    <record id="view_freedelity_sales_list" model="ir.ui.view">
+        <field name="name">pos.order.list.freedelity.sales</field>
+        <field name="model">pos.order</field>
+        <field name="priority">100</field>
+        <field name="arch" type="xml">
+            <list create="0">
+                <field name="currency_id" column_invisible="1"/>
+                <field name="name"/>
+                <field name="date_order"/>
+                <field name="config_id"/>
+                <field name="freedelity_customer_name" string="Freedelity Customer"/>
+                <field name="amount_total" widget="monetary"/>
+                <field name="freedelity_sync_state" string="Freedelity" widget="badge"
+                       decoration-success="freedelity_sync_state == 'done'"
+                       decoration-warning="freedelity_sync_state == 'pending'"
+                       decoration-danger="freedelity_sync_state == 'error'"/>
+                <field name="freedelity_sync_message" string="Freedelity Message"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_freedelity_not_sent" model="ir.actions.act_window">
+        <field name="name">Freedelity Sales</field>
+        <field name="res_model">pos.order</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5, 0, 0), (0, 0, {'view_mode': 'list', 'view_id': ref('view_freedelity_sales_list')}), (0, 0, {'view_mode': 'form', 'view_id': False})]"/>
+        <field name="domain">[('freedelity_sync_state', '!=', False)]</field>
+        <field name="context">{'search_default_freedelity_not_sent': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Every sale reached the Freedelity terminal</p>
+            <p>Sales waiting for the terminal are sent again as soon as a register of their point of sale is open.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_freedelity_not_sent" name="Freedelity Sales" parent="point_of_sale.menu_point_of_sale"
+              action="action_freedelity_not_sent" sequence="90" groups="point_of_sale.group_pos_user"/>
 </odoo>

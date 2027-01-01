@@ -154,7 +154,14 @@ export class FreedelityDialog extends Component {
         this.state.applying = true;
         try {
             const vouchers = this.session.vouchers.filter((voucher) => this.isSelected(voucher));
-            await this.manager.applyVouchers(this.props.order, vouchers);
+            const amount = await this.manager.applyVouchers(this.props.order, vouchers);
+            if (amount > 0 && this.manager.vouchersArePayments) {
+                // The total of the order does not change: say where the voucher went.
+                this.pos.notification.add(
+                    _t("Vouchers: %s will be deducted from the amount to pay.", this.format(amount)),
+                    { type: "success" }
+                );
+            }
         } finally {
             this.state.applying = false;
         }

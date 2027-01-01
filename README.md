@@ -3,7 +3,7 @@
 Odoo addon `pos_freedelity`: the Odoo point of sale drives a Freedelity **CustomerScreen** terminal over the
 ECR protocol (v3, HTTP framing) to identify loyalty customers, redeem their vouchers and register their sales.
 
-One branch per Odoo version: `18.0`, `19.0`. This branch: **19.0**.
+One branch per Odoo version: `18.0`, `19.0`, `20.0`. This branch: **19.0**.
 
 ## How it works
 
@@ -13,27 +13,40 @@ One branch per Odoo version: `18.0`, `19.0`. This branch: **19.0**.
 - One terminal session per order, keyed by the order `uuid`: `start_session` → `select_session` →
   `get_customer_details` (polled) → `get_vouchers` (polled). Customer search uses `search_customer` /
   `select_customer`.
-- Vouchers become discount lines on the voucher product, one per tax group, proportional to the goods of that group
-  (amount vouchers and percentage vouchers alike), so the VAT base is reduced correctly.
+- Vouchers are booked in one of two ways (setting *Book Vouchers As*):
+  - **Discount lines** (default): one line per tax group on the voucher product, in proportion to the goods of that
+    group, so the VAT base of every rate is reduced. Groups with a negative total (goods brought back) take no part.
+  - **Payment method**: each voucher is a payment (`pos.payment.freedelity_voucher_id`), the sale and its VAT stay
+    complete. For vouchers a third party reimburses to the shop. Give the method its own journal: that is where the
+    amount to claim is found. Never more than the goods or the amount due.
+- Products marked **Excluded from Freedelity** (empties, deposits) are left out of everything: points, minimum purchase,
+  percentage vouchers, VAT split and `products_data`.
+- Vouchers are checked again when going to the payment screen and at validation, in case the order changed.
 - When the order is paid, an `end_session` with `sale_id` (order reference), `total` (goods, before
   vouchers), `total_paid`, `vouchers_usage` and `products_data` is written to a persistent outbox
   (`localStorage`) and delivered in the background: retried on `busy` (forced after 10 s), on network errors
-  (every 30 s and when the connection comes back). The result is stored on the order
-  (`freedelity_sync_state`). Refunds and anonymous orders only close the terminal session.
+  (every 30 s and when the connection comes back). The sale is also stored on the order
+  (`freedelity_payload`) until it is delivered: another register of the same point of sale, or the same one after its
+  browser data was cleared, takes it over (at start and every 10 min, for orders older than 5 min). The result is
+  stored on the order (`freedelity_sync_state`); Point of Sale ▸ **Freedelity Sales** lists what is not sent.
+  Refunds and anonymous orders only close the terminal session: **points are not taken back on a refund**.
 - Everything that differs between Odoo versions lives in `static/src/app/compat.js` and the validation hook
-  (`payment_screen.js` on 18, `order_payment_validation.js` on 19).
+  (`payment_screen.js` on 18, `order_payment_validation.js` since 19). Odoo 20 uses OWL 3, so its templates differ too.
 
 ## Configuration
 
 Point of Sale ▸ Configuration ▸ Settings ▸ **Freedelity Loyalty**: enable, terminal IP address, port (9005),
-voucher product (created by the module), optional automatic identification start.
+how vouchers are booked, voucher product (created by the module) or voucher payment method, optional automatic
+identification start. Products: tab Point of Sale ▸ **Excluded from Freedelity**.
+After changing these settings, open the register again from Odoo: refreshing its page (F5) keeps the old ones.
 The terminal must allow the IP address of the cash register.
 
 ## Development
 
 ```bash
-dev/run-tests.sh 19.0                   # install + all tests (backend + POS tours) in podman
+dev/run-tests.sh 19.0                   # install + all tests (backend + POS tours) in podman, in parallel
 dev/run-demo.sh 19.0                    # demo data + fake terminal: http://localhost:28069 (admin/admin)
+dev/vm.sh 19.0                          # a real server in a VM, official package, Belgian shop: http://localhost:19069
 python3 pos_freedelity/tests/ecr_mock.py --port 9005   # fake CustomerScreen terminal on its own
 ```
 

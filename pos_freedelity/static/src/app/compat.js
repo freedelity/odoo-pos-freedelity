@@ -18,9 +18,22 @@ export const getLineQty = (line) => line.getQuantity();
 export const getLinePriceIncl = (line) => line.priceIncl;
 export const getLineDiscount = (line) => line.getDiscount();
 export const getLineName = (line) => line.getFullProductName();
+export const getPayments = (order) => order.payment_ids;
+export const getPaymentAmount = (payment) => payment.getAmount();
+export const removePayment = (order, payment) => order.removePaymentline(payment);
 export const canBeDiscounted = (tax) => accountTaxHelpers.can_be_discounted(tax);
 export const removeLine = (order, line) => order.removeOrderline(line);
 export const formatCurrency = (pos, amount) => pos.env.utils.formatCurrency(amount);
+
+export const addVoucherPayment = (order, method, amount, voucherId) => {
+    const { status, data: payment } = order.addPaymentline(method);
+    if (!status) {
+        return null;
+    }
+    payment.setAmount(amount);
+    payment.freedelity_voucher_id = voucherId;
+    return payment;
+};
 
 /** Lines grouped by their sorted tax ids, keyed like Odoo 18's get_orderlines_grouped_by_tax_ids. */
 export const linesGroupedByTax = (order) => {
