@@ -29,7 +29,12 @@ One branch per Odoo version: `18.0`, `19.0`, `20.0`. This branch: **19.0**.
   (`freedelity_payload`) until it is delivered: another register of the same point of sale, or the same one after its
   browser data was cleared, takes it over (at start and every 10 min, for orders older than 5 min). The result is
   stored on the order (`freedelity_sync_state`); Point of Sale ▸ **Freedelity Sales** lists what is not sent.
-  Refunds and anonymous orders only close the terminal session: **points are not taken back on a refund**.
+  Anonymous orders only close the terminal session.
+- **Returns take the points back.** A refund is registered as a sale with a negative `total` for the customer who got
+  the points, found through the refunded lines: nobody has to identify. It uses its own session (`<uuid>-return`,
+  `select_customer`), opened when the terminal serves nobody, and waits when the terminal or the platform cannot be
+  reached. Goods bought anonymously give nothing back; goods bought by another customer than the one identified on the
+  order are left out, with a warning. Vouchers used on the purchase are not given back.
 - Everything that differs between Odoo versions lives in `static/src/app/compat.js` and the validation hook
   (`payment_screen.js` on 18, `order_payment_validation.js` since 19). Odoo 20 uses OWL 3, so its templates differ too.
 

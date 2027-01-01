@@ -57,6 +57,8 @@ class EcrMockTerminal:
         self.active_session = None
         self.commands = []              # every command received, in order
         self.end_sessions = []          # END_SESSION payloads that closed a session
+        self.sale_customers = []        # customer id (or None) of each of them
+        self.platform_offline = False   # True: SELECT_CUSTOMER cannot reach the platform
         self.lock = threading.Lock()
         self._server = ThreadingHTTPServer((host, port), self._make_handler())
         self._server.daemon_threads = True
@@ -131,9 +133,12 @@ class EcrMockTerminal:
                 return {'status': 'pending'}
             return {'status': 'success', 'customers': copy.deepcopy(self.search_results)}
         if action == 'select_customer':
+            if not self._poll(session, 'select_polls'):
+                return {'status': 'pending'}
             match = [c for c in self.search_results if c['id'] == cmd.get('customer')]
-            if not match:
-                return {'status': 'error', 'reason': 'cancelled', 'message': 'customer not found'}
+            if self.platform_offline or not match:
+                return {'status': 'error', 'reason': 'cancelled', 'message': 'Failed to select customer %s : %s' % (
+                    cmd.get('customer'), 'Connection failed' if self.platform_offline else 'Unknown customer')}
             session['customer'] = dict(copy.deepcopy(self.customer), **match[0])
             return {'status': 'success'}
         if action == 'end_session':
@@ -144,6 +149,7 @@ class EcrMockTerminal:
                 self.busy_end_sessions -= 1
                 return {'status': 'error', 'reason': 'busy'}
             self.end_sessions.append(cmd)
+            self.sale_customers.append((session['customer'] or {}).get('id'))
             self.sessions['-%s' % sid] = self.sessions.pop(sid)
             if self.active_session == sid:
                 self.active_session = None
@@ -183,7 +189,8 @@ class EcrMockTerminal:
                     # Test hook (not part of the protocol): set attributes of the fake terminal.
                     changes = json.loads(raw.decode('utf-8') or '{}')
                     with terminal.lock:
-                        for key in ('offline', 'identify', 'pending_polls', 'busy_end_sessions'):
+                        for key in ('offline', 'platform_offline', 'identify', 'pending_polls', 'busy_end_sessions',
+                                    'active_session'):
                             if key in changes:
                                 setattr(terminal, key, changes[key])
                         state = {'status': 'success', 'end_sessions': len(terminal.end_sessions)}

@@ -15,7 +15,8 @@ export const getLines = (order) => order.getOrderlines();
 export const getOrderTotal = (order) => order.priceIncl;
 export const isRefundOrder = (order) => order.isRefund || order.lines.some((line) => line.refunded_orderline_id);
 export const getLineQty = (line) => line.getQuantity();
-export const getLinePriceIncl = (line) => line.priceIncl;
+// Refund orders display their prices without the minus sign: put it back, a return is always negative.
+export const getLinePriceIncl = (line) => line.priceIncl * line.order_id.orderSign;
 export const getLineDiscount = (line) => line.getDiscount();
 export const getLineName = (line) => line.getFullProductName();
 export const getPayments = (order) => order.payment_ids;

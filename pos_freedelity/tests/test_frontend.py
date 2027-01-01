@@ -250,3 +250,64 @@ class TestFreedelityUi(TestPointOfSaleHttpCommon):
         self.assertEqual(orders.mapped('freedelity_sync_state'), ['done', 'done', 'error'])
         self.assertFalse(orders[0].freedelity_payload)
         self.assertEqual([s['sale_id'] for s in self.terminal.end_sessions], ['left-behind'])
+
+    def _check_refund(self, total, paid):
+        """The last sale took the points of `total` back from the buyer, in a session of its own."""
+        refund = self._order()
+        self.assertTrue(refund.lines.refunded_orderline_id)
+        self.assertEqual(refund.freedelity_customer_id, 7755447)
+        self.assertEqual(refund.freedelity_customer_name, 'Sophie Lambert')
+        self.assertEqual(refund.freedelity_sync_state, 'done')
+        sale = self.terminal.end_sessions[-1]
+        self.assertEqual(self.terminal.sale_customers[-1], 7755447)
+        self.assertEqual(sale['id'], refund.uuid + '-return')
+        self.assertEqual(sale['sale_id'], refund.pos_reference)
+        self.assertNotIn('customer', sale)
+        self.assertAlmostEqual(sale['total'], total, places=2)
+        self.assertAlmostEqual(sale['total_paid'], paid, places=2)
+        self.assertEqual(sale['vouchers_usage'], [])
+        self.assertEqual([(p['ref'], p['quantity'], p['price']) for p in sale['products_data']], [('SNK-01', -1, 30)])
+
+    def test_refund_takes_points_back(self):
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_refund')
+        self.assertEqual(len(self.terminal.end_sessions), 2)
+        # The voucher has one line per VAT rate: the one of the returned sneaker is 3 EUR.
+        self._check_refund(-30, -27)
+
+    def test_refund_on_voucher_method(self):
+        self._book_vouchers_as_payment()
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_refund_voucher_payment')
+        self._check_refund(-30, 0)  # no money went back to the customer
+
+    def test_refund_waits_for_terminal_and_platform(self):
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_refund_delayed')
+        sales = [sale for sale in self.terminal.end_sessions if 'sale_id' in sale]
+        self.assertEqual(len(sales), 2)
+        self._check_refund(-30, -30)
+
+    def test_refund_after_page_reload(self):
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_refund_reload')
+        self._check_refund(-30, -30)
+
+    def test_refund_of_anonymous_purchase(self):
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_refund_anonymous')
+        self.assertFalse(self._order().freedelity_sync_state)
+        self.assertFalse([sale for sale in self.terminal.end_sessions if 'sale_id' in sale])
+
+    def test_refund_for_somebody_else(self):
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_refund_somebody_else')
+        self.assertEqual(len([sale for sale in self.terminal.end_sessions if 'sale_id' in sale]), 1)
+
+    def test_refund_for_deleted_customer(self):
+        self.terminal.search_results = []  # the platform does not know the buyer any more
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_refund')
+        self.assertEqual(self._order().freedelity_sync_state, 'error')
+        # Never registered without its customer.
+        self.assertEqual(len([sale for sale in self.terminal.end_sessions if 'sale_id' in sale]), 1)
