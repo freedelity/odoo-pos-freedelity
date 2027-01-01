@@ -63,6 +63,19 @@ const outboxFlushed = () => [
     },
 ];
 
+const outboxFilledThenFlushed = () => [
+    {
+        content: "the sales left by another register are sent",
+        trigger: "body",
+        run: async () => {
+            await window.posmodel.freedelity.resumePendingSales();
+            if (window.posmodel.freedelity.outbox.length) {
+                throw new Error("Freedelity outbox not flushed");
+            }
+        },
+    },
+];
+
 const payCash = () => [
     ProductScreen.clickPayButton(),
     PaymentScreen.clickPaymentMethod("Cash"),
@@ -210,6 +223,155 @@ registry.category("web_tour.tours").add("pos_freedelity_auto_start", {
                 content: "the customer identified without opening the dialog",
                 trigger: ".o_freedelity_button:contains('Sophie Lambert')",
             },
+            payCash(),
+            outboxFlushed(),
+        ].flat(),
+});
+
+/** Change the quantity of the selected line, e.g. -1 for a crate of empties brought back. */
+const setQuantity = (quantity) => [
+    {
+        content: `set the quantity to ${quantity}`,
+        trigger: "body",
+        run: () => {
+            window.posmodel.get_order().get_selected_orderline().set_quantity(quantity);
+        },
+    },
+];
+
+const applyVouchers = (...names) =>
+    [
+        openFreedelity(),
+        customerIdentified(),
+        ...names.map((name) => tickVoucher(name)),
+        {
+            content: "apply the vouchers",
+            trigger: ".o_freedelity_apply",
+            run: "click",
+        },
+    ].flat();
+
+registry.category("web_tour.tours").add("pos_freedelity_voucher_as_payment", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Sneaker"),
+            ProductScreen.clickDisplayedProduct("Freedelity Book"),
+            applyVouchers("5 EUR welcome voucher", "10% birthday voucher"),
+            ProductScreen.totalAmountIs("50.00"),
+            ProductScreen.clickPayButton(),
+            PaymentScreen.clickPaymentMethod("Cash"),
+            {
+                content: "cash pays what the vouchers leave",
+                trigger: ".paymentline.selected:contains('Cash'):contains('40.00')",
+            },
+            PaymentScreen.clickValidate(),
+            ReceiptScreen.isShown(),
+            outboxFlushed(),
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_voucher_method_by_hand", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Sneaker"),
+            ProductScreen.clickPayButton(),
+            PaymentScreen.clickPaymentMethod("Freedelity voucher"),
+            PaymentScreen.clickValidate(),
+            {
+                content: "a voucher payment without a voucher is refused",
+                trigger: ".modal-body:contains('use the Freedelity button')",
+            },
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_empties", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Crate"),
+            ProductScreen.clickDisplayedProduct("Freedelity Empties"),
+            setQuantity(-1),
+            ProductScreen.totalAmountIs("14.00"),
+            applyVouchers("5 EUR welcome voucher"),
+            ProductScreen.totalAmountIs("9.00"),
+            {
+                content: "the order shows the voucher by name",
+                trigger: ".orderline:contains('5 EUR welcome voucher')",
+            },
+            payCash(),
+            outboxFlushed(),
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_empties_negative_total", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Crate"),
+            ProductScreen.clickDisplayedProduct("Freedelity Empties"),
+            setQuantity(-3),
+            ProductScreen.totalAmountIs("-6.00"),
+            openFreedelity(),
+            customerIdentified(),
+            {
+                content: "close the dialog without voucher",
+                trigger: ".modal-footer .btn-secondary",
+                run: "click",
+            },
+            payCash(),
+            outboxFlushed(),
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_returned_goods", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Sneaker"),
+            ProductScreen.clickDisplayedProduct("Freedelity Book"),
+            setQuantity(-1),
+            applyVouchers("5 EUR welcome voucher"),
+            ProductScreen.totalAmountIs("5.00"),
+            payCash(),
+            outboxFlushed(),
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_order_changed", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Sneaker"),
+            applyVouchers("10% birthday voucher"),
+            ProductScreen.totalAmountIs("27.00"),
+            ProductScreen.clickDisplayedProduct("Freedelity Book"),
+            payCash(),
+            outboxFlushed(),
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_resume", {
+    steps: () => [Chrome.startPoS(), Dialog.confirm("Open Register"), outboxFilledThenFlushed()].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_empties_payment", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Crate"),
+            ProductScreen.clickDisplayedProduct("Freedelity Empties"),
+            setQuantity(-1),
+            applyVouchers("5 EUR welcome voucher"),
+            ProductScreen.totalAmountIs("14.00"),
             payCash(),
             outboxFlushed(),
         ].flat(),

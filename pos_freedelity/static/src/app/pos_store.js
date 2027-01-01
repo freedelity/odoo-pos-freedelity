@@ -1,5 +1,5 @@
 import { patch } from "@web/core/utils/patch";
-import { PosStore } from "./compat";
+import { getOrder, PosStore } from "./compat";
 import { FreedelityManager } from "./freedelity_manager";
 
 patch(PosStore.prototype, {
@@ -22,6 +22,13 @@ patch(PosStore.prototype, {
             this.freedelity.startInBackground(order);
         }
         return line;
+    },
+    async pay() {
+        const order = getOrder(this);
+        if (this.freedelity && order) {
+            await this.freedelity.refreshVouchers(order);
+        }
+        return super.pay(...arguments);
     },
     async onDeleteOrder(order) {
         const deleted = await super.onDeleteOrder(...arguments);

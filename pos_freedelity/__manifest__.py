@@ -1,7 +1,7 @@
 # Part of pos_freedelity. See LICENSE file for full copyright and licensing details.
 {
     'name': 'POS Freedelity Loyalty',
-    'version': '18.0.1.0.0',
+    'version': '18.0.1.1.0',
     'category': 'Sales/Point of Sale',
     'summary': 'Identify loyalty customers, redeem their vouchers and register their sales '
                'with the Freedelity CustomerScreen terminal',
@@ -24,6 +24,7 @@ account (Freedelity SA, Belgium). Nothing is sent by the Odoo server and nothing
         'data/product_data.xml',
         'views/res_config_settings_views.xml',
         'views/pos_order_views.xml',
+        'views/product_views.xml',
     ],
     'assets': {
         'point_of_sale._assets_pos': [

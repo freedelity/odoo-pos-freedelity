@@ -20,9 +20,22 @@ export const getLineDiscount = (line) => line.get_discount();
 export const getLineName = (line) => line.get_full_product_name();
 export const linesGroupedByTax = (order) => order.get_orderlines_grouped_by_tax_ids();
 export const baseAmount = (order, lines) => order.calculate_base_amount(lines);
+export const getPayments = (order) => order.payment_ids;
+export const getPaymentAmount = (payment) => payment.get_amount();
+export const removePayment = (order, payment) => order.remove_paymentline(payment);
 export const canBeDiscounted = (tax) => accountTaxHelpers.can_be_discounted(tax);
 export const removeLine = (order, line) => order.removeOrderline(line);
 export const formatCurrency = (pos, amount) => pos.env.utils.formatCurrency(amount);
+
+export const addVoucherPayment = (order, method, amount, voucherId) => {
+    const payment = order.add_paymentline(method);
+    if (!payment) {
+        return null;
+    }
+    payment.set_amount(amount);
+    payment.freedelity_voucher_id = voucherId;
+    return payment;
+};
 
 export const addDiscountLine = async (pos, order, { product, priceUnit, taxes, name, voucherId }) => {
     const line = await pos.addLineToOrder(

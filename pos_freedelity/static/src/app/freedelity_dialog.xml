@@ -25,7 +25,7 @@
                     <div class="d-flex gap-2">
                         <input class="form-control o_freedelity_pattern" type="text" t-model="state.pattern"
                                placeholder="Name, email, phone or card number" t-on-keydown="(ev) => ev.key === 'Enter' and this.search()"/>
-                        <input class="form-control o_freedelity_zipcode" style="max-width: 8rem" type="text" t-model="state.zipcode"
+                        <input class="form-control w-25 o_freedelity_zipcode" type="text" t-model="state.zipcode"
                                placeholder="Postcode" t-on-keydown="(ev) => ev.key === 'Enter' and this.search()"/>
                         <button class="btn btn-primary o_freedelity_search_button" t-att-disabled="state.searching" t-on-click="search">Search</button>
                     </div>

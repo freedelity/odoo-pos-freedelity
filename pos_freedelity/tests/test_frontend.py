@@ -1,6 +1,9 @@
 # Part of pos_freedelity. See LICENSE file for full copyright and licensing details.
 
-from odoo import Command
+import json
+from datetime import timedelta
+
+from odoo import Command, fields
 from odoo.tests import tagged
 
 from odoo.addons.point_of_sale.tests.test_frontend import TestPointOfSaleHttpCommon
@@ -43,6 +46,20 @@ class TestFreedelityUi(TestPointOfSaleHttpCommon):
             'lst_price': 20.0,
             'taxes_id': [Command.set(cls.tax_6.ids)],
             'available_in_pos': True,
+        })
+
+        cls.product_crate = cls.env['product.product'].create({
+            'name': 'Freedelity Crate',
+            'lst_price': 24.0,
+            'taxes_id': [Command.set(cls.tax_21.ids)],
+            'available_in_pos': True,
+        })
+        cls.product_empties = cls.env['product.product'].create({
+            'name': 'Freedelity Empties',
+            'lst_price': 10.0,
+            'taxes_id': [Command.clear()],
+            'available_in_pos': True,
+            'freedelity_excluded': True,
         })
 
     def setUp(self):
@@ -120,3 +137,116 @@ class TestFreedelityUi(TestPointOfSaleHttpCommon):
         self.main_pos_config.with_user(self.pos_user).open_ui()
         self.start_pos_tour('pos_freedelity_auto_start')
         self.assertEqual(self._order().freedelity_customer_id, 7755447)
+
+    def _book_vouchers_as_payment(self):
+        journal = self.env['account.journal'].create({
+            'name': 'Freedelity vouchers', 'code': 'FREED', 'type': 'bank',
+            'company_id': self.main_pos_config.company_id.id,
+        })
+        method = self.env['pos.payment.method'].create({'name': 'Freedelity voucher', 'journal_id': journal.id})
+        self.main_pos_config.write({
+            'payment_method_ids': [Command.link(method.id)],
+            'freedelity_voucher_mode': 'payment',
+            'freedelity_voucher_payment_method_id': method.id,
+        })
+        return method
+
+    def test_voucher_as_payment(self):
+        method = self._book_vouchers_as_payment()
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_voucher_as_payment')
+        order = self._order()
+        # The sale and its VAT are complete, the vouchers only pay a part of it.
+        self.assertAlmostEqual(order.amount_total, 50.0, places=2)
+        self.assertAlmostEqual(order.amount_tax, 30 - 30 / 1.21 + 20 - 20 / 1.06, places=2)
+        self.assertFalse(order.lines.filtered('freedelity_voucher_id'))
+        vouchers = order.payment_ids.filtered('freedelity_voucher_id')
+        self.assertEqual(vouchers.payment_method_id, method)
+        self.assertEqual({p.freedelity_voucher_id: p.amount for p in vouchers}, {501: 5.0, 502: 5.0})
+        self.assertAlmostEqual(sum((order.payment_ids - vouchers).mapped('amount')), 40.0, places=2)
+
+        sale = self.terminal.end_sessions[0]
+        self.assertAlmostEqual(sale['total'], 50.0, places=2)
+        self.assertAlmostEqual(sale['total_paid'], 40.0, places=2)
+        self.assertEqual(sorted(v['id'] for v in sale['vouchers_usage']), [501, 502])
+
+        # Accounting: the amount to claim is booked on the journal of the voucher method.
+        session = order.session_id
+        session.action_pos_session_closing_control()
+        self.assertEqual(session.state, 'closed')
+        payments = self.env['account.payment'].search([('pos_session_id', '=', session.id)])
+        self.assertEqual(payments.journal_id, method.journal_id)
+        self.assertAlmostEqual(sum(payments.mapped('amount')), 10.0, places=2)
+        sales = session.move_id.line_ids.filtered('tax_ids')  # taxable base lines
+        self.assertAlmostEqual(-sum(sales.mapped('balance')), 30 / 1.21 + 20 / 1.06, places=2)
+
+    def test_voucher_method_by_hand(self):
+        self._book_vouchers_as_payment()
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_voucher_method_by_hand')
+        self.assertFalse(self.terminal.end_sessions)
+
+    def test_empties_are_not_goods(self):
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_empties')
+        order = self._order()
+        voucher_lines = order.lines.filtered('freedelity_voucher_id')
+        # 5 EUR, not 5 / 14 * 24 = 8.57, and only on the VAT rate of the goods.
+        self.assertEqual(voucher_lines.mapped('price_subtotal_incl'), [-5.0])
+        self.assertEqual(voucher_lines.tax_ids, self.tax_21)
+        sale = self.terminal.end_sessions[0]
+        self.assertAlmostEqual(sale['total'], 24.0, places=2)
+        self.assertAlmostEqual(sale['total_paid'], 19.0, places=2)
+        self.assertEqual([p['name'] for p in sale['products_data']], ['Freedelity Crate'])
+
+    def test_empties_with_voucher_as_payment(self):
+        self._book_vouchers_as_payment()
+        self.terminal.vouchers[0].update({'value': 5.0, 'minpurchase': 20.0})
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_empties_payment')
+        order = self._order()
+        self.assertAlmostEqual(order.amount_total, 14.0, places=2)
+        self.assertEqual(order.payment_ids.filtered('freedelity_voucher_id').mapped('amount'), [5.0])
+        self.assertAlmostEqual(self.terminal.end_sessions[0]['total'], 24.0, places=2)
+        self.assertAlmostEqual(self.terminal.end_sessions[0]['total_paid'], 19.0, places=2)
+
+    def test_empties_worth_more_than_the_goods(self):
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_empties_negative_total')
+        self.assertAlmostEqual(self._order().amount_total, -6.0, places=2)
+        sale = self.terminal.end_sessions[0]
+        self.assertAlmostEqual(sale['total'], 24.0, places=2)
+        self.assertAlmostEqual(sale['total_paid'], 24.0, places=2)
+
+    def test_goods_brought_back_take_no_voucher(self):
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_returned_goods')
+        voucher_lines = self._order().lines.filtered('freedelity_voucher_id')
+        self.assertEqual(voucher_lines.mapped('price_subtotal_incl'), [-5.0])
+        self.assertEqual(voucher_lines.tax_ids, self.tax_21)
+
+    def test_order_changed_after_voucher(self):
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        self.start_pos_tour('pos_freedelity_order_changed')
+        # 10% of 50, not of the 30 EUR the order was worth when the voucher was ticked.
+        self.assertAlmostEqual(self._order().amount_total, 45.0, places=2)
+
+    def test_resume_sales_of_another_register(self):
+        self.main_pos_config.with_user(self.pos_user).open_ui()
+        Order = self.env['pos.order']
+        orders = Order
+        for uuid in ('left-behind', 'sent-twice', 'lost'):
+            orders |= Order.create({
+                'session_id': self.main_pos_config.current_session_id.id,
+                'uuid': uuid,
+                'date_order': fields.Datetime.now() - timedelta(days=10),
+                'amount_total': 30, 'amount_tax': 0, 'amount_paid': 30, 'amount_return': 0,
+                'freedelity_sync_state': 'pending',
+                'freedelity_payload': json.dumps({'sale_id': uuid, 'total': 30, 'total_paid': 30}),
+            })
+        customer = self.terminal.customer
+        self.terminal.sessions = {'left-behind': {'customer': customer}, '-sent-twice': {'customer': customer}}
+        self.start_pos_tour('pos_freedelity_resume')
+        self.assertEqual(orders.mapped('freedelity_sync_state'), ['done', 'done', 'error'])
+        self.assertFalse(orders[0].freedelity_payload)
+        self.assertEqual([s['sale_id'] for s in self.terminal.end_sessions], ['left-behind'])
