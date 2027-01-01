@@ -689,3 +689,21 @@ msgstr "En attente du client"
 #: code:addons/pos_freedelity/static/src/app/freedelity_dialog.xml:0
 msgid "points"
 msgstr "points"
+
+#. module: pos_freedelity
+#. odoo-javascript
+#: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
+msgid "Some returned products were bought by another Freedelity customer: their points are not taken back."
+msgstr "Certains produits retournés ont été achetés par un autre client Freedelity : leurs points ne sont pas repris."
+
+#. module: pos_freedelity
+#. odoo-javascript
+#: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
+msgid "The customer is no longer known to Freedelity."
+msgstr "Le client n'est plus connu de Freedelity."
+
+#. module: pos_freedelity
+#. odoo-javascript
+#: code:addons/pos_freedelity/static/src/app/freedelity_manager.js:0
+msgid "The original purchase of some returned products could not be read: their points are not taken back."
+msgstr "L'achat d'origine de certains produits retournés n'a pas pu être lu : leurs points ne sont pas repris."

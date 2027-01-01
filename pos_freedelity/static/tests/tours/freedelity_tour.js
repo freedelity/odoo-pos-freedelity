@@ -2,6 +2,7 @@ import * as ProductScreen from "@point_of_sale/../tests/tours/utils/product_scre
 import * as PaymentScreen from "@point_of_sale/../tests/tours/utils/payment_screen_util";
 import * as ReceiptScreen from "@point_of_sale/../tests/tours/utils/receipt_screen_util";
 import * as Dialog from "@point_of_sale/../tests/tours/utils/dialog_util";
+import * as TicketScreen from "@point_of_sale/../tests/tours/utils/ticket_screen_util";
 import * as Chrome from "@point_of_sale/../tests/tours/utils/chrome_util";
 import { registry } from "@web/core/registry";
 
@@ -373,6 +374,239 @@ registry.category("web_tour.tours").add("pos_freedelity_empties_payment", {
             applyVouchers("5 EUR welcome voucher"),
             ProductScreen.totalAmountIs("14.00"),
             payCash(),
+            outboxFlushed(),
+        ].flat(),
+});
+
+/** From the receipt of a sale of `price`: refund the lines named `names`, up to the payment screen. */
+const refund = (price, ...names) =>
+    [
+        ReceiptScreen.clickNextOrder(),
+        ProductScreen.clickRefund(),
+        TicketScreen.selectOrderByPrice(price),
+        ...names.map((name) => [
+            {
+                content: `select ${name}`,
+                trigger: `.ticket-screen .orderline:contains('${name}')`,
+                run: "click",
+            },
+            {
+                // Odoo 20 already counts one when the clicked line was the selected one, and then
+                // selects the next line by itself: press "1" only when it is still needed.
+                content: `refund one ${name}`,
+                trigger: ".ticket-screen .numpad button[value='1']",
+                run: async () => {
+                    const marked = () =>
+                        window.posmodel.linesToRefund.some(
+                            (detail) => detail.qty === 1 && detail.line.full_product_name.includes(name)
+                        );
+                    if (!marked()) {
+                        document.querySelector(".ticket-screen .numpad button[value='1']").click();
+                    }
+                    for (let i = 0; i < 50 && !marked(); i++) {
+                        await new Promise((resolve) => setTimeout(resolve, 100));
+                    }
+                    if (!marked()) {
+                        throw new Error(`${name} is not marked for refund`);
+                    }
+                },
+            },
+        ]),
+        TicketScreen.confirmRefund(),
+        {
+            content: "the refund is ready to be paid",
+            trigger: "body",
+            run: async () => {
+                for (let i = 0; i < 50; i++) {
+                    const order = window.posmodel.get_order();
+                    if (order?.lines.some((line) => line.refunded_orderline_id)) {
+                        return;
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 100));
+                }
+                throw new Error("No refund order");
+            },
+        },
+    ].flat(Infinity);
+
+const payRefund = (method = "Cash") =>
+    [
+        {
+            content: "go to the payment screen when the refund did not open it",
+            trigger: "body",
+            run: () => {
+                if (!document.querySelector(".payment-screen")) {
+                    return window.posmodel.pay();
+                }
+            },
+        },
+        PaymentScreen.clickPaymentMethod(method),
+        PaymentScreen.clickValidate(),
+        ReceiptScreen.isShown(),
+    ].flat();
+
+const identifyOnly = () => [
+    openFreedelity(),
+    customerIdentified(),
+    {
+        content: "close the dialog without voucher",
+        trigger: ".modal-footer .btn-secondary",
+        run: "click",
+    },
+].flat();
+
+registry.category("web_tour.tours").add("pos_freedelity_refund", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Sneaker"),
+            ProductScreen.clickDisplayedProduct("Freedelity Book"),
+            applyVouchers("10% birthday voucher"),
+            ProductScreen.totalAmountIs("45.00"),
+            payCash(),
+            outboxFlushed(),
+            refund("45.00", "Freedelity Sneaker", "10% birthday voucher"),
+            payRefund(),
+            outboxFlushed(),
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_refund_voucher_payment", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Sneaker"),
+            identifyOnly(),
+            payCash(),
+            outboxFlushed(),
+            refund("30.00", "Freedelity Sneaker"),
+            payRefund("Freedelity voucher"),
+            outboxFlushed(),
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_refund_delayed", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Sneaker"),
+            identifyOnly(),
+            payCash(),
+            outboxFlushed(),
+            refund("30.00", "Freedelity Sneaker"),
+            terminalControl({ active_session: "somebody-else" }),
+            payRefund(),
+            {
+                content: "the refund waits while the terminal is used, then while the platform is unreachable",
+                trigger: "body",
+                run: async () => {
+                    const freedelity = window.posmodel.freedelity;
+                    const control = (changes) =>
+                        fetch(`http://127.0.0.1:${window.posmodel.config.freedelity_terminal_port}/mock/control`, {
+                            method: "POST",
+                            body: JSON.stringify(changes),
+                        });
+                    const own = `${freedelity.outbox[0].uuid}-return`;
+                    // The last one: the attempt was interrupted and left its own session open.
+                    for (const changes of [
+                        {},
+                        { active_session: null, platform_offline: true },
+                        { active_session: own },
+                    ]) {
+                        await control(changes);
+                        await freedelity.flush();
+                        await freedelity.flush();
+                        if (freedelity.pendingCount !== 1) {
+                            throw new Error("The refund does not wait");
+                        }
+                    }
+                    await control({ platform_offline: false });
+                },
+            },
+            outboxFlushed(),
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_refund_anonymous", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Sneaker"),
+            payCash(),
+            refund("30.00", "Freedelity Sneaker"),
+            payRefund(),
+            outboxFlushed(),
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_refund_somebody_else", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Sneaker"),
+            identifyOnly(),
+            payCash(),
+            outboxFlushed(),
+            refund("30.00", "Freedelity Sneaker"),
+            {
+                content: "another customer identified for the refund",
+                trigger: "body",
+                run: () => {
+                    window.posmodel.get_order().freedelity_customer_id = 42;
+                },
+            },
+            payRefund(),
+            {
+                content: "the cashier is warned",
+                trigger: ".o_notification:contains('another Freedelity customer')",
+            },
+            outboxFlushed(),
+        ].flat(),
+});
+
+registry.category("web_tour.tours").add("pos_freedelity_refund_reload", {
+    steps: () =>
+        [
+            Chrome.startPoS(),
+            Dialog.confirm("Open Register"),
+            ProductScreen.clickDisplayedProduct("Freedelity Sneaker"),
+            identifyOnly(),
+            payCash(),
+            outboxFlushed(),
+            refund("30.00", "Freedelity Sneaker"),
+            {
+                content: "reload the page",
+                trigger: "body",
+                run: async () => {
+                    await new Promise((resolve) => setTimeout(resolve, 1500)); // the browser stores the order
+                    window.location.reload();
+                },
+                expectUnloadPage: true,
+            },
+            {
+                content: "the register is back with its refund",
+                trigger: ".pos .pos-content, .pos .product-screen, .pos .payment-screen",
+                run: async () => {
+                    for (let i = 0; i < 100; i++) {
+                        const pos = window.posmodel;
+                        const order = pos?.models["pos.order"].find(
+                            (o) => !o.finalized && o.lines.some((line) => line.refunded_orderline_id)
+                        );
+                        if (order && pos.freedelity) {
+                            pos.selectedOrderUuid = order.uuid;
+                            return;
+                        }
+                        await new Promise((resolve) => setTimeout(resolve, 100));
+                    }
+                    throw new Error("The refund is lost");
+                },
+            },
+            payRefund(),
             outboxFlushed(),
         ].flat(),
 });

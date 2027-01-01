@@ -10,6 +10,7 @@ patch(PaymentScreen.prototype, {
             this.dialog.add(AlertDialog, { title: _t("Freedelity vouchers"), body: blocker });
             return false;
         }
+        await this.pos.freedelity?.loadOrigins(this.currentOrder);
         return super._isOrderValid(...arguments);
     },
     async _finalizeValidation() {
